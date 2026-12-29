@@ -1,0 +1,430 @@
+import { useEffect, useState } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowLeft,
+  ArrowUpRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  MessageCircle,
+  Pencil,
+  Phone,
+  Send,
+  Trash2,
+} from 'lucide-react';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
+import { openExternalUrl, triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
+import type { Customer, Language, Shop, Transaction, TransactionType } from '../types';
+import {
+  buildReminderText,
+  buildTelegramShareUrl,
+  buildWhatsAppUrl,
+  formatTajikPhone,
+  formatTelHref,
+} from '../utils/whatsapp';
+
+interface CustomerDetailPageProps {
+  shop: Shop;
+  customer: Customer | undefined;
+  transactions: Transaction[];
+  language: Language;
+  isSaving: boolean;
+  onBack: () => void;
+  onLoadTransactions: (customerId: string) => void | Promise<void>;
+  onOpenTransaction: (type: TransactionType) => void;
+  onEditCustomer: (customer: Customer) => void;
+  onDeleteCustomer: (customerId: string) => Promise<boolean>;
+  onDeleteTransaction: (customerId: string, transactionId: string) => Promise<boolean>;
+  onCopySuccess: (message: string) => void;
+}
+
+async function copyTextSafe(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback for WebViews restricting clipboard API
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export function CustomerDetailPage({
+  shop,
+  customer,
+  transactions,
+  language,
+  isSaving,
+  onBack,
+  onLoadTransactions,
+  onOpenTransaction,
+  onEditCustomer,
+  onDeleteCustomer,
+  onDeleteTransaction,
+  onCopySuccess,
+}: CustomerDetailPageProps) {
+  const t = translations[language];
+  const [txToDelete, setTxToDelete] = useState<Transaction | null>(null);
+  const [confirmDeleteCustomer, setConfirmDeleteCustomer] = useState(false);
+  const [justCopied, setJustCopied] = useState(false);
+
+  const customerId = customer?.id;
+
+  useEffect(() => {
+    if (customerId) {
+      void onLoadTransactions(customerId);
+    }
+  }, [customerId, onLoadTransactions]);
+
+  if (!customer) {
+    return (
+      <main className="mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col items-center justify-center px-5 text-center">
+        <p className="mb-4 text-base font-bold text-[var(--text)]">{t.notFoundTitle}</p>
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[var(--accent)] px-5 text-sm font-bold text-[var(--accent-text)]"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          {t.backToDashboard}
+        </button>
+      </main>
+    );
+  }
+
+  const hasDebt = customer.balance > 0;
+  const isCredit = customer.balance < 0;
+  const reminderText = buildReminderText({
+    customerName: customer.name,
+    shopName: shop.name,
+    amount: customer.balance,
+    lang: language,
+  });
+  const whatsAppUrl = buildWhatsAppUrl(customer.phone, reminderText);
+  const telegramShareUrl = buildTelegramShareUrl(reminderText);
+  const formattedPhone = formatTajikPhone(customer.phone);
+  const telHref = formatTelHref(customer.phone);
+
+  const handleCopyReminder = async () => {
+    const ok = await copyTextSafe(reminderText);
+    if (ok) {
+      triggerHapticNotification('success');
+      setJustCopied(true);
+      onCopySuccess(t.reminderCopied);
+      window.setTimeout(() => setJustCopied(false), 1800);
+    }
+  };
+
+  return (
+    <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-10 safe-top">
+      {/* Header */}
+      <header className="mb-4 flex items-start justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            triggerHapticImpact('light');
+            onBack();
+          }}
+          aria-label={t.back}
+          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition-colors hover:bg-[var(--surface-subtle)] active:scale-95"
+        >
+          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+        </button>
+
+        <div className="min-w-0 flex-1 pt-1 text-center">
+          <h1 className="text-xl font-extrabold leading-tight tracking-tight text-[var(--text)]">
+            {customer.name}
+          </h1>
+          {customer.notes && (
+            <p className="mt-0.5 text-xs font-medium text-[var(--text-muted)]">
+              {customer.notes}
+            </p>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            triggerHapticImpact('light');
+            onEditCustomer(customer);
+          }}
+          aria-label={t.edit}
+          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition-colors hover:bg-[var(--surface-subtle)] active:scale-95"
+        >
+          <Pencil className="h-4.5 w-4.5" aria-hidden="true" />
+        </button>
+      </header>
+
+      {/* Contact Chip */}
+      {formattedPhone && (
+        <div className="mb-3 flex justify-center">
+          <a
+            href={telHref}
+            aria-label={t.callPhoneAria(formattedPhone)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--accent)] tabular-nums shadow-sm transition-colors hover:bg-[var(--accent-soft)] active:scale-95"
+          >
+            <Phone className="h-4 w-4" aria-hidden="true" />
+            <span>{formattedPhone}</span>
+          </a>
+        </div>
+      )}
+
+      {/* Balance Card */}
+      <section className="app-card mb-4 rounded-3xl p-5 text-center">
+        <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+          {t.customerCurrentBalance}
+        </p>
+        <p
+          className={`mt-1 text-5xl font-extrabold tracking-tight tabular-nums ${
+            hasDebt
+              ? 'text-[var(--danger-ink)]'
+              : isCredit
+                ? 'text-[var(--accent)]'
+                : 'text-[var(--success-ink)]'
+          }`}
+        >
+          {formatSomoni(Math.abs(customer.balance), language)}
+        </p>
+        {!hasDebt && (
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--success-soft)] px-3 py-1 text-xs font-semibold text-[var(--success-ink)]">
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {isCredit ? t.customerCreditHint : t.customerSettledHint}
+          </p>
+        )}
+
+        {/* Two Big Contrast Action Buttons */}
+        <div className="mt-5 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHapticImpact('medium');
+              onOpenTransaction('debt');
+            }}
+            className="inline-flex min-h-[58px] items-center justify-center rounded-2xl bg-[var(--danger)] px-2.5 py-2.5 text-white shadow-sm transition-all hover:bg-[var(--danger-hover)] active:scale-[0.97]"
+          >
+            <span className="inline-flex items-center gap-1 whitespace-nowrap text-[14px] font-extrabold sm:text-[15px]">
+              <ArrowUpRight className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+              <span>+ {t.btnTakeDebt}</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHapticImpact('medium');
+              onOpenTransaction('payment');
+            }}
+            className="inline-flex min-h-[58px] items-center justify-center rounded-2xl bg-[var(--success)] px-2.5 py-2.5 text-white shadow-sm transition-all hover:bg-[var(--success-hover)] active:scale-[0.97]"
+          >
+            <span className="inline-flex items-center gap-1 whitespace-nowrap text-[14px] font-extrabold sm:text-[15px]">
+              <ArrowDownLeft className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+              <span>− {t.btnReturnPayment}</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      {/* Reminder Section */}
+      <section className="app-card mb-5 rounded-3xl p-4">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">
+            {t.reminderTitle}
+          </h2>
+          {!formattedPhone && (
+            <span className="text-[11px] text-[var(--text-muted)]">
+              {t.noPhone}
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHapticImpact('light');
+              openExternalUrl(whatsAppUrl, false);
+            }}
+            className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--whatsapp)] px-4 text-sm font-bold text-white transition-all hover:bg-[var(--whatsapp-hover)] active:scale-[0.98]"
+          >
+            <MessageCircle className="h-5 w-5" aria-hidden="true" />
+            <span>{t.btnRemindWhatsApp}</span>
+          </button>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticImpact('light');
+                openExternalUrl(telegramShareUrl, true);
+              }}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] active:scale-[0.98]"
+            >
+              <Send className="h-4 w-4 text-[#0088cc]" aria-hidden="true" />
+              <span>{t.btnRemindTelegram}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleCopyReminder()}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] active:scale-[0.98]"
+            >
+              {justCopied ? (
+                <Check className="h-4 w-4 text-[var(--success-ink)]" aria-hidden="true" />
+              ) : (
+                <Copy className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+              )}
+              <span>{t.btnCopyReminder}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Transaction History */}
+      <section className="flex flex-col gap-2.5">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-sm font-bold text-[var(--text)]">{t.historyTitle}</h2>
+          <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
+            {t.historyCount(transactions.length)}
+          </span>
+        </div>
+
+        {transactions.length === 0 ? (
+          <div className="app-card rounded-2xl px-5 py-8 text-center">
+            <p className="text-sm font-bold text-[var(--text)]">{t.historyEmptyTitle}</p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">{t.historyEmptyHint}</p>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {transactions.map((tx) => {
+              const isDebt = tx.type === 'debt';
+              return (
+                <li
+                  key={tx.id}
+                  className="app-card flex items-center gap-3 rounded-2xl p-3.5"
+                >
+                  <div
+                    aria-hidden="true"
+                    className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                      isDebt
+                        ? 'bg-[var(--danger-soft)] text-[var(--danger-ink)]'
+                        : 'bg-[var(--success-soft)] text-[var(--success-ink)]'
+                    }`}
+                  >
+                    {isDebt ? (
+                      <ArrowUpRight className="h-5 w-5" />
+                    ) : (
+                      <ArrowDownLeft className="h-5 w-5" />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold text-[var(--text)]">
+                      {tx.comment || (isDebt ? t.txDefaultDebtComment : t.txDefaultPaymentComment)}
+                    </div>
+                    <div className="mt-0.5 text-xs text-[var(--text-muted)]">
+                      {isDebt ? t.txDebtLabel : t.txPaymentLabel} ·{' '}
+                      {formatDateTime(tx.created_at, language)}
+                    </div>
+                  </div>
+
+                  <div
+                    className={`shrink-0 text-base font-extrabold tabular-nums ${
+                      isDebt ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
+                    }`}
+                  >
+                    {isDebt ? '+' : '−'}
+                    {formatSomoni(tx.amount, language)}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHapticImpact('light');
+                      setTxToDelete(tx);
+                    }}
+                    aria-label={t.txDeleteAria}
+                    className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] active:scale-95"
+                  >
+                    <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {/* Danger Zone: Delete Customer */}
+      <div className="mt-7 flex justify-center">
+        <button
+          type="button"
+          onClick={() => {
+            triggerHapticImpact('light');
+            setConfirmDeleteCustomer(true);
+          }}
+          className="inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 text-sm font-semibold text-[var(--danger-ink)] transition-colors hover:bg-[var(--danger-soft)] active:scale-95"
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+          <span>{t.customerDeleteBtn}</span>
+        </button>
+      </div>
+
+      {/* Confirm Delete Transaction */}
+      <ConfirmDialog
+        open={Boolean(txToDelete)}
+        title={t.txDeleteTitle}
+        body={
+          txToDelete
+            ? t.txDeleteBody(formatSomoni(txToDelete.amount, language))
+            : ''
+        }
+        confirmLabel={t.delete}
+        cancelLabel={t.cancel}
+        closeLabel={t.close}
+        isBusy={isSaving}
+        onCancel={() => setTxToDelete(null)}
+        onConfirm={() => {
+          if (!txToDelete) return;
+          void onDeleteTransaction(customer.id, txToDelete.id).then((ok) => {
+            if (ok) setTxToDelete(null);
+          });
+        }}
+      />
+
+      {/* Confirm Delete Customer */}
+      <ConfirmDialog
+        open={confirmDeleteCustomer}
+        title={t.customerDeleteTitle}
+        body={t.customerDeleteBody(customer.name)}
+        confirmLabel={t.delete}
+        cancelLabel={t.cancel}
+        closeLabel={t.close}
+        isBusy={isSaving}
+        onCancel={() => setConfirmDeleteCustomer(false)}
+        onConfirm={() => {
+          void onDeleteCustomer(customer.id).then((ok) => {
+            if (ok) {
+              setConfirmDeleteCustomer(false);
+              onBack();
+            }
+          });
+        }}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,319 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+
+  --bg: #f4f6f4;
+  --surface: #ffffff;
+  --surface-subtle: #edf1ee;
+  --surface-hover: #e4eae6;
+  --text: #13201b;
+  --text-muted: #52635c;
+  --border: #d8e1dc;
+  --border-strong: #b6c5bd;
+
+  --accent: #0f766e;
+  --accent-hover: #0b5f59;
+  --accent-soft: #e0f5f2;
+  --accent-text: #ffffff;
+
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --danger-soft: #fef2f2;
+  --danger-ink: #b91c1c;
+
+  --success: #15803d;
+  --success-hover: #166534;
+  --success-soft: #ecfdf3;
+  --success-ink: #15803d;
+
+  --warning-soft: #fef3c7;
+  --warning-ink: #92400e;
+
+  --whatsapp: #16a34a;
+  --whatsapp-hover: #15803d;
+
+  --shadow-card: 0 1px 2px rgb(15 23 20 / 0.05), 0 4px 12px rgb(15 23 20 / 0.04);
+  --shadow-fab: 0 8px 24px rgb(15 118 110 / 0.34), 0 2px 6px rgb(15 23 20 / 0.12);
+
+  --target-size: 48px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tg-theme="light"]) {
+    --bg: #0c1412;
+    --surface: #14201c;
+    --surface-subtle: #1c2c27;
+    --surface-hover: #243832;
+    --text: #ecf3f0;
+    --text-muted: #98aea5;
+    --border: #253832;
+    --border-strong: #375048;
+
+    --accent: #14b8a6;
+    --accent-hover: #2dd4bf;
+    --accent-soft: rgb(20 184 166 / 0.16);
+    --accent-text: #042f2e;
+
+    --danger: #ef4444;
+    --danger-hover: #dc2626;
+    --danger-soft: rgb(239 68 68 / 0.15);
+    --danger-ink: #fca5a5;
+
+    --success: #22c55e;
+    --success-hover: #16a34a;
+    --success-soft: rgb(34 197 94 / 0.15);
+    --success-ink: #86efac;
+
+    --warning-soft: rgb(245 158 11 / 0.18);
+    --warning-ink: #fcd34d;
+
+    --whatsapp: #16a34a;
+    --whatsapp-hover: #15803d;
+
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 18px rgb(0 0 0 / 0.25);
+    --shadow-fab: 0 10px 28px rgb(0 0 0 / 0.45), 0 2px 8px rgb(20 184 166 / 0.25);
+  }
+}
+
+:root[data-tg-theme="dark"] {
+  --bg: var(--tg-secondary-bg, var(--tg-bg, #0c1412));
+  --surface: var(--tg-surface, var(--tg-bg, #14201c));
+  --surface-subtle: #1c2c27;
+  --surface-hover: #243832;
+  --text: var(--tg-text, #ecf3f0);
+  --text-muted: var(--tg-muted, #98aea5);
+  --border: rgb(255 255 255 / 0.12);
+  --border-strong: rgb(255 255 255 / 0.22);
+
+  --accent: #14b8a6;
+  --accent-hover: #2dd4bf;
+  --accent-soft: rgb(20 184 166 / 0.18);
+  --accent-text: #042f2e;
+
+  --danger: #ef4444;
+  --danger-hover: #dc2626;
+  --danger-soft: rgb(239 68 68 / 0.16);
+  --danger-ink: #fca5a5;
+
+  --success: #22c55e;
+  --success-hover: #16a34a;
+  --success-soft: rgb(34 197 94 / 0.16);
+  --success-ink: #86efac;
+
+  --warning-soft: rgb(245 158 11 / 0.2);
+  --warning-ink: #fcd34d;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.28), 0 6px 16px rgb(0 0 0 / 0.22);
+  --shadow-fab: 0 10px 28px rgb(0 0 0 / 0.42);
+}
+
+:root[data-tg-theme="light"] {
+  --bg: var(--tg-secondary-bg, #f4f6f4);
+  --surface: var(--tg-surface, var(--tg-bg, #ffffff));
+  --text: var(--tg-text, #13201b);
+  --text-muted: var(--tg-muted, #52635c);
+}
+
+@layer base {
+  html {
+    font-family:
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      Roboto,
+      'Helvetica Neue',
+      'Noto Sans',
+      Arial,
+      sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+    scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-block-size: 100dvh;
+    background-color: var(--bg);
+    color: var(--text);
+    overflow-wrap: break-word;
+    line-height: 1.45;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  input,
+  textarea,
+  select {
+    font: inherit;
+    font-size: max(1rem, 1em);
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  :where(button, a, input, textarea, select):focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.app-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+.hero-kpi {
+  background:
+    radial-gradient(circle at 88% 12%, rgb(45 212 191 / 0.28), transparent 46%),
+    linear-gradient(145deg, #0f766e 0%, #115e59 62%, #0d4b48 100%);
+  color: #ffffff;
+  box-shadow:
+    0 12px 28px rgb(15 118 110 / 0.24),
+    inset 0 1px 0 rgb(255 255 255 / 0.16);
+}
+
+.fab-shadow {
+  box-shadow: var(--shadow-fab);
+}
+
+.safe-top {
+  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+}
+
+.safe-bottom-bar {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+
+/* Native <dialog> modal sheet styling (per Modern Web Guidance) */
+dialog.modal-sheet {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  max-width: 100%;
+  max-height: 100%;
+}
+
+dialog.modal-sheet:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.modal-sheet[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 32rem);
+  max-height: min(92dvh, 46rem);
+  margin: auto auto 0 auto;
+  border-radius: 1.5rem 1.5rem 0 0;
+  background-color: var(--surface);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -10px 40px rgb(0 0 0 / 0.22);
+  overflow: auto;
+  animation: sheet-slide-up 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+dialog.modal-sheet.modal-centered[open] {
+  width: min(calc(100% - 2rem), 25rem);
+  margin: auto;
+  border-radius: 1.5rem;
+  border: 1px solid var(--border);
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.28);
+  animation: dialog-pop 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (min-width: 640px) {
+  dialog.modal-sheet[open] {
+    width: min(calc(100% - 2rem), 28rem);
+    margin: auto;
+    border-radius: 1.5rem;
+    border: 1px solid var(--border);
+    box-shadow: 0 20px 50px rgb(0 0 0 / 0.24);
+    animation: dialog-pop 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+dialog.modal-sheet::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(12 20 18 / 0.56);
+  backdrop-filter: blur(3px);
+}
+
+@keyframes sheet-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dialog-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.screen-enter {
+  animation: fade-in 180ms ease-out;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Validation styling only after interaction */
+input:user-invalid,
+textarea:user-invalid {
+  border-color: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.modal-sheet[open],
+  .screen-enter {
+    animation: none;
+  }
+}
