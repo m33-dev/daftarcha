@@ -17,6 +17,7 @@ import {
 import { AppearanceSettings } from '../components/AppearanceSettings';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LanguageSwitch } from '../components/LanguageSwitch';
+import { PaymentQrSettings } from '../components/PaymentQrSettings';
 import type { PinModalMode } from '../components/PinModal';
 import { useSecurity } from '../context/SecurityContext';
 import { translations } from '../i18n/translations';
@@ -26,7 +27,7 @@ import {
   triggerHapticNotification,
   triggerHapticSelection,
 } from '../lib/telegram';
-import type { Customer, Language, Shop } from '../types';
+import type { Customer, Language, Shop, ShopPaymentSettings } from '../types';
 import { downloadCustomersCsv } from '../utils/exportCsv';
 
 interface SettingsPageProps {
@@ -37,6 +38,7 @@ interface SettingsPageProps {
   onBack: () => void;
   onLanguageChange: (lang: Language) => void;
   onUpdateShopName: (name: string) => Promise<void>;
+  onUpdateShopPayment: (patch: Partial<ShopPaymentSettings>) => Promise<boolean>;
   onResetDemo: () => Promise<void>;
   onOpenPinModal: (mode: PinModalMode) => void;
   onSwitchToSeller: () => void;
@@ -52,6 +54,7 @@ export function SettingsPage({
   onBack,
   onLanguageChange,
   onUpdateShopName,
+  onUpdateShopPayment,
   onResetDemo,
   onOpenPinModal,
   onSwitchToSeller,
@@ -305,9 +308,17 @@ export function SettingsPage({
           />
         </section>
 
-        {/* Owner-only Shop Settings & Backup */}
+        {/* Owner-only Payment QR, Shop Settings & Backup */}
         {!isSeller && (
           <>
+            {/* Payment QR & Bank Transfer Details */}
+            <PaymentQrSettings
+              shop={shop}
+              language={language}
+              isSaving={isSaving}
+              onSavePayment={onUpdateShopPayment}
+            />
+
             {/* Shop Name */}
             <section className="app-card rounded-3xl p-5">
               <div className="mb-3 flex items-center gap-2.5">

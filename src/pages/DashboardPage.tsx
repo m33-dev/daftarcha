@@ -30,6 +30,7 @@ interface DashboardPageProps {
   language: Language;
   onSelectCustomer: (customerId: string) => void;
   onOpenAddCustomer: () => void;
+  onOpenQuickQr?: () => void;
   onOpenSettings: () => void;
   onRequestUnlockOwner?: () => void;
 }
@@ -47,6 +48,7 @@ export function DashboardPage({
   language,
   onSelectCustomer,
   onOpenAddCustomer,
+  onOpenQuickQr,
   onOpenSettings,
   onRequestUnlockOwner,
 }: DashboardPageProps) {
@@ -123,6 +125,7 @@ export function DashboardPage({
       <ShopHeader
         shop={shop}
         language={language}
+        onOpenQuickQr={onOpenQuickQr}
         onOpenSettings={onOpenSettings}
         onRequestUnlockOwner={onRequestUnlockOwner}
       />

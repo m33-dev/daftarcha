@@ -1,5 +1,10 @@
 import { formatAmountNumber, translations } from '../i18n/translations';
-import type { Language, ShoppingItem } from '../types';
+import type { Language, Shop, ShoppingItem } from '../types';
+import {
+  formatCardNumber,
+  normalizePaymentPhoneForDisplay,
+  shouldIncludePaymentInReceipt,
+} from './paymentQr';
 
 /**
  * Normalizes Tajikistan phone numbers into `992XXXXXXXXX` format.
@@ -73,6 +78,7 @@ export interface ReminderTextParams {
   shopName: string;
   amount: number;
   lang: Language;
+  shop?: Shop;
 }
 
 export function buildReminderText({
@@ -80,6 +86,7 @@ export function buildReminderText({
   shopName,
   amount,
   lang,
+  shop,
 }: ReminderTextParams): string {
   const t = translations[lang];
   const rounded = Math.round(amount * 100) / 100;
@@ -87,7 +94,24 @@ export function buildReminderText({
     return t.reminderZeroTemplate(customerName, shopName);
   }
   const formattedAmount = formatAmountNumber(rounded);
-  return t.reminderDebtTemplate(customerName, shopName, formattedAmount);
+  let text = t.reminderDebtTemplate(customerName, shopName, formattedAmount);
+
+  if (shop && shouldIncludePaymentInReceipt(shop)) {
+    const phone = normalizePaymentPhoneForDisplay(shop.payment_phone);
+    const card = shop.payment_card ? formatCardNumber(shop.payment_card) : '';
+    const parts: string[] = [];
+    if (phone) parts.push(phone);
+    if (card) parts.push(`${t.paymentCardShort}: ${card}`);
+
+    if (parts.length > 0) {
+      const bankLabel = shop.payment_bank
+        ? t.paymentBankNames[shop.payment_bank]
+        : t.paymentBankNames.other;
+      text += t.reminderPaymentLine(bankLabel, parts.join(' • '));
+    }
+  }
+
+  return text;
 }
 
 export function buildWhatsAppUrl(phone: string, text: string): string {

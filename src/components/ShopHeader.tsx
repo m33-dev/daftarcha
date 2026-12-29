@@ -1,15 +1,17 @@
-import { Eye, EyeOff, Lock, Settings } from 'lucide-react';
+import { Eye, EyeOff, Lock, QrCode, Settings } from 'lucide-react';
 import { useSecurity } from '../context/SecurityContext';
 import { translations } from '../i18n/translations';
 import { IS_DEMO_MODE } from '../lib/supabase';
 import { triggerHapticImpact, triggerHapticSelection } from '../lib/telegram';
 import type { Language, Shop } from '../types';
+import { hasShopPaymentInfo } from '../utils/paymentQr';
 
 interface ShopHeaderProps {
   shop: Shop;
   language: Language;
   subtitle?: string;
   showPrivacyToggle?: boolean;
+  onOpenQuickQr?: () => void;
   onOpenSettings: () => void;
   onRequestUnlockOwner?: () => void;
 }
@@ -19,14 +21,16 @@ export function ShopHeader({
   language,
   subtitle,
   showPrivacyToggle = true,
+  onOpenQuickQr,
   onOpenSettings,
   onRequestUnlockOwner,
 }: ShopHeaderProps) {
   const t = translations[language];
   const { privacyMode, togglePrivacyMode, isSeller } = useSecurity();
+  const canShowQuickQr = Boolean(onOpenQuickQr && hasShopPaymentInfo(shop));
 
   return (
-    <header className="mb-4 flex items-center justify-between gap-2.5">
+    <header className="mb-4 flex items-center justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2.5">
         <img
           src="/icon.svg"
@@ -71,7 +75,21 @@ export function ShopHeader({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5">
+        {canShowQuickQr && (
+          <button
+            type="button"
+            onClick={() => {
+              triggerHapticImpact('light');
+              onOpenQuickQr?.();
+            }}
+            aria-label={t.quickQrButtonAria}
+            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--color-accent)]/35 bg-[var(--color-accent-soft)] text-[var(--color-accent)] shadow-sm transition-all hover:brightness-95 active:scale-95"
+          >
+            <QrCode className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
+
         {showPrivacyToggle && (
           <button
             type="button"

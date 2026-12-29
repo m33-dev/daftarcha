@@ -131,6 +131,7 @@ export function CustomerDetailPage({
     shopName: shop.name,
     amount: customer.balance,
     lang: language,
+    shop,
   });
   const whatsAppUrl = buildWhatsAppUrl(customer.phone, reminderText);
   const telegramShareUrl = buildTelegramShareUrl(reminderText);
@@ -466,7 +467,7 @@ export function CustomerDetailPage({
       {/* Branded Receipt PNG Preview Modal */}
       <ReceiptModal
         open={receiptOpen}
-        shopName={shop.name}
+        shop={shop}
         customer={customer}
         transactions={transactions}
         lang={language}

@@ -6,6 +6,7 @@ import { BrandLogo } from './components/BrandLogo';
 import { CashEntryModal } from './components/CashEntryModal';
 import { OfflineBanner } from './components/OfflineBanner';
 import { PinModal, type PinModalMode } from './components/PinModal';
+import { QuickQrModal } from './components/QuickQrModal';
 import { SupplierTransactionModal } from './components/SupplierTransactionModal';
 import { Toast } from './components/Toast';
 import { TransactionModal } from './components/TransactionModal';
@@ -72,6 +73,7 @@ export default function App() {
     completeOnboarding,
     updateShopName,
     updateShopSecurity,
+    updateShopPayment,
     loadCustomerTransactions,
     addCustomer,
     editCustomer,
@@ -129,6 +131,8 @@ export default function App() {
     mode: PinModalMode;
   }>({ open: false, mode: 'unlock' });
 
+  const [quickQrOpen, setQuickQrOpen] = useState(false);
+
   const t = translations[language];
 
   useEffect(() => {
@@ -144,6 +148,10 @@ export default function App() {
     : undefined;
 
   const handleBackNavigation = useCallback(() => {
+    if (quickQrOpen) {
+      setQuickQrOpen(false);
+      return;
+    }
     if (pinModalState.open) {
       setPinModalState((prev) => ({ ...prev, open: false }));
       return;
@@ -174,6 +182,7 @@ export default function App() {
     setSelectedCustomerId(null);
     setSelectedSupplierId(null);
   }, [
+    quickQrOpen,
     pinModalState.open,
     txModalState.open,
     cashModalState.open,
@@ -186,6 +195,7 @@ export default function App() {
   const showTelegramBack =
     Boolean(shop) &&
     (!isMainTab(screen) ||
+      quickQrOpen ||
       pinModalState.open ||
       txModalState.open ||
       cashModalState.open ||
@@ -410,6 +420,7 @@ export default function App() {
             setEditingCustomer(null);
             setCustomerModalOpen(true);
           }}
+          onOpenQuickQr={() => setQuickQrOpen(true)}
           onOpenSettings={handleOpenSettings}
           onRequestUnlockOwner={handleRequestUnlockOwner}
         />
@@ -423,6 +434,7 @@ export default function App() {
           isSaving={isSaving}
           onOpenAddEntry={(type) => setCashModalState({ open: true, type })}
           onDeleteEntry={removeCashEntry}
+          onOpenQuickQr={() => setQuickQrOpen(true)}
           onOpenSettings={handleOpenSettings}
           onRequestUnlockOwner={handleRequestUnlockOwner}
         />
@@ -520,6 +532,7 @@ export default function App() {
           onBack={() => setScreen(returnTab)}
           onLanguageChange={(lang) => void setLanguage(lang)}
           onUpdateShopName={updateShopName}
+          onUpdateShopPayment={updateShopPayment}
           onResetDemo={resetDemo}
           onOpenPinModal={(mode) => setPinModalState({ open: true, mode })}
           onSwitchToSeller={handleSwitchToSeller}
@@ -599,6 +612,14 @@ export default function App() {
         onClose={() => setPinModalState((prev) => ({ ...prev, open: false }))}
         onCompleteSetup={handlePinSetupComplete}
         onVerifyPin={handlePinVerify}
+      />
+
+      <QuickQrModal
+        open={quickQrOpen}
+        shop={shop}
+        lang={language}
+        onClose={() => setQuickQrOpen(false)}
+        onNotify={showToast}
       />
 
       <Toast message={toastMessage} />

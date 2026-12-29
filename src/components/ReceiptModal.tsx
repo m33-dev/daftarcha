@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, Share2 } from 'lucide-react';
 import { translations } from '../i18n/translations';
 import { triggerHapticNotification } from '../lib/telegram';
-import type { Customer, Language, Transaction } from '../types';
+import type { Customer, Language, Shop, Transaction } from '../types';
 import { canvasToPngBlob, renderReceiptToCanvas } from '../utils/receiptCanvas';
 import { ModalSheet } from './ModalSheet';
 
 interface ReceiptModalProps {
   open: boolean;
-  shopName: string;
+  shop: Shop;
   customer: Customer;
   transactions: Transaction[];
   lang: Language;
@@ -18,7 +18,7 @@ interface ReceiptModalProps {
 
 export function ReceiptModal({
   open,
-  shopName,
+  shop,
   customer,
   transactions,
   lang,
@@ -28,18 +28,28 @@ export function ReceiptModal({
   const t = translations[lang];
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [isRendering, setIsRendering] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
-    renderReceiptToCanvas(canvas, {
-      shopName,
+
+    let cancelled = false;
+    setIsRendering(true);
+    void renderReceiptToCanvas(canvas, {
+      shop,
       customer,
       transactions,
       lang,
+    }).finally(() => {
+      if (!cancelled) setIsRendering(false);
     });
-  }, [open, shopName, customer, transactions, lang]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, shop, customer, transactions, lang]);
 
   const buildFilename = () => {
     const slug = customer.name
@@ -68,7 +78,7 @@ export function ReceiptModal({
 
   const handleDownload = async () => {
     const canvas = canvasRef.current;
-    if (!canvas || isBusy) return;
+    if (!canvas || isBusy || isRendering) return;
     setIsBusy(true);
     try {
       const blob = await canvasToPngBlob(canvas);
@@ -80,7 +90,7 @@ export function ReceiptModal({
 
   const handleShare = async () => {
     const canvas = canvasRef.current;
-    if (!canvas || isBusy) return;
+    if (!canvas || isBusy || isRendering) return;
     setIsBusy(true);
     try {
       const blob = await canvasToPngBlob(canvas);
@@ -95,8 +105,8 @@ export function ReceiptModal({
         try {
           await nav.share({
             files: [file],
-            title: `${t.receiptModalTitle} — ${shopName}`,
-            text: `${customer.name} • ${shopName}`,
+            title: `${t.receiptModalTitle} — ${shop.name}`,
+            text: `${customer.name} • ${shop.name}`,
           });
           triggerHapticNotification('success');
           onNotify(t.receiptSharedToast);
@@ -135,7 +145,7 @@ export function ReceiptModal({
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            disabled={isBusy}
+            disabled={isBusy || isRendering}
             onClick={() => void handleShare()}
             className="inline-flex min-h-[52px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[var(--color-accent)] px-3 text-xs font-bold text-[var(--accent-text)] transition-all hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-60 sm:text-sm"
           >
@@ -145,7 +155,7 @@ export function ReceiptModal({
 
           <button
             type="button"
-            disabled={isBusy}
+            disabled={isBusy || isRendering}
             onClick={() => void handleDownload()}
             className="inline-flex min-h-[52px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] active:scale-[0.98] disabled:opacity-60 sm:text-sm"
           >

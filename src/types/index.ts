@@ -32,6 +32,16 @@ export type ProcurementSubTab = 'shopping' | 'suppliers';
 
 export type ReportPeriod = 7 | 30;
 
+export type PaymentBank = 'alif' | 'dc' | 'eskhata' | 'korti_milli' | 'other';
+
+export interface ShopPaymentSettings {
+  payment_bank: PaymentBank | null;
+  payment_phone: string | null;
+  payment_card: string | null;
+  payment_qr_image: string | null;
+  include_payment_in_receipt: boolean;
+}
+
 export interface Shop {
   id: string;
   auth_user_id?: string | null;
@@ -41,6 +51,11 @@ export interface Shop {
   language: Language;
   owner_pin_hash?: string | null;
   privacy_mode_default?: boolean;
+  payment_bank?: PaymentBank | null;
+  payment_phone?: string | null;
+  payment_card?: string | null;
+  payment_qr_image?: string | null;
+  include_payment_in_receipt?: boolean;
   created_at: string;
 }
 

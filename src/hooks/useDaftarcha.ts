@@ -258,6 +258,34 @@ export function useDaftarcha() {
     [shop],
   );
 
+  const updateShopPayment = useCallback(
+    async (patch: {
+      payment_bank?: Shop['payment_bank'];
+      payment_phone?: string | null;
+      payment_card?: string | null;
+      payment_qr_image?: string | null;
+      include_payment_in_receipt?: boolean;
+    }): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        const updated = await storage.updateShop(shop.id, patch);
+        setShop(updated);
+        triggerHapticNotification('success');
+        showToast(translations[language].paymentSavedToast);
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
   // --- Customers & Transactions ---
 
   const loadCustomerTransactions = useCallback(
@@ -803,6 +831,7 @@ export function useDaftarcha() {
     completeOnboarding,
     updateShopName,
     updateShopSecurity,
+    updateShopPayment,
     loadCustomerTransactions,
     addCustomer,
     editCustomer,

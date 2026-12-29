@@ -1,4 +1,4 @@
-import type { CashCategory, Language } from '../types';
+import type { CashCategory, Language, PaymentBank } from '../types';
 
 export interface TranslationDict {
   appName: string;
@@ -367,6 +367,35 @@ export interface TranslationDict {
   offlineSyncingText: string;
   offlineSyncedToast: string;
   pendingSyncTag: string;
+
+  // v4.0: Payment QR & Transfer Details
+  paymentSectionTitle: string;
+  paymentSectionHint: string;
+  paymentBankLabel: string;
+  paymentBankNames: Record<PaymentBank, string>;
+  paymentPhoneLabel: string;
+  paymentPhonePlaceholder: string;
+  paymentCardLabel: string;
+  paymentCardPlaceholder: string;
+  paymentQrLabel: string;
+  paymentQrUploadBtn: string;
+  paymentQrReplaceBtn: string;
+  paymentQrRemoveBtn: string;
+  paymentQrCompressing: string;
+  paymentQrError: string;
+  paymentQrHint: string;
+  paymentIncludeToggleLabel: string;
+  paymentIncludeToggleHint: string;
+  paymentSavedToast: string;
+  paymentReceiptSectionTitle: string;
+  paymentCardShort: string;
+  reminderPaymentLine: (bank: string, details: string) => string;
+  quickQrButtonAria: string;
+  quickQrModalTitle: string;
+  quickQrScanHint: string;
+  quickQrCopyPhoneBtn: string;
+  quickQrCopyCardBtn: string;
+  quickQrCopiedToast: string;
 
   // Reminders
   reminderDebtTemplate: (name: string, shop: string, amount: string) => string;
@@ -772,6 +801,40 @@ export const translations: Record<Language, TranslationDict> = {
     offlineSyncedToast: 'Ҳамоҳанг шуд',
     pendingSyncTag: 'Офлайн',
 
+    paymentSectionTitle: 'Реквизитҳо ва QR барои пардохт',
+    paymentSectionHint: 'Alif Mobi, DC, Эсхата ё Корти Миллӣ барои баргардонидани тези қарз.',
+    paymentBankLabel: 'Бонк ё ҳамён',
+    paymentBankNames: {
+      alif: 'Alif Mobi',
+      dc: 'DC (Dushanbe City)',
+      eskhata: 'Эсхата',
+      korti_milli: 'Корти Миллӣ',
+      other: 'Дигар',
+    },
+    paymentPhoneLabel: 'Рақам барои интиқол',
+    paymentPhonePlaceholder: '+992 90 123-45-67',
+    paymentCardLabel: 'Рақами корт (ихтиёрӣ)',
+    paymentCardPlaceholder: '5058 2701 0000 0000',
+    paymentQrLabel: 'Рамзи QR-и мағоза',
+    paymentQrUploadBtn: 'Боргузории расми QR-код',
+    paymentQrReplaceBtn: 'Иваз кардан',
+    paymentQrRemoveBtn: 'Нест кардан',
+    paymentQrCompressing: 'Коркарди расми QR...',
+    paymentQrError: 'Расми QR-ро коркард кардан нашуд. Файли дигарро интихоб кунед.',
+    paymentQrHint: 'Расм худкор то 400×400px хурд карда мешавад (бе интернет низ кор мекунад).',
+    paymentIncludeToggleLabel: 'Илова кардани реквизит ва QR ба чек ва ёдовариҳо',
+    paymentIncludeToggleHint: 'Дар чеки PNG ва матни WhatsApp / Telegram нишон дода мешавад',
+    paymentSavedToast: 'Реквизитҳои пардохт нигоҳ дошта шуданд',
+    paymentReceiptSectionTitle: 'Пардохт бо интиқол',
+    paymentCardShort: 'Корт',
+    reminderPaymentLine: (bank, details) => `\n\nБарои пардохт (${bank}): ${details}`,
+    quickQrButtonAria: 'Нишон додани QR-и ман',
+    quickQrModalTitle: 'QR барои пардохт',
+    quickQrScanHint: 'Телефонро ба харидор нишон диҳед то QR-ро скан кунад',
+    quickQrCopyPhoneBtn: 'Нусхаи рақам',
+    quickQrCopyCardBtn: 'Нусхаи корт',
+    quickQrCopiedToast: 'Реквизит нусха шуд',
+
     reminderDebtTemplate: (name, shop, amount) =>
       `Ассалому алайкум, ${name}! Аз мағозаи «${shop}» хотиррасон мекунем: бақияи қарзи шумо ${amount} сомонӣ мебошад. Ташаккур!`,
     reminderZeroTemplate: (name, shop) =>
@@ -1173,6 +1236,40 @@ export const translations: Record<Language, TranslationDict> = {
     offlineSyncingText: 'Синхронизация с сервером...',
     offlineSyncedToast: 'Синхронизировано',
     pendingSyncTag: 'Офлайн',
+
+    paymentSectionTitle: 'Реквизиты и QR для оплаты',
+    paymentSectionHint: 'Alif Mobi, DC, Эсхата или Корти Миллӣ для быстрого возврата долгов.',
+    paymentBankLabel: 'Банк или кошелёк',
+    paymentBankNames: {
+      alif: 'Alif Mobi',
+      dc: 'DC (Dushanbe City)',
+      eskhata: 'Эсхата',
+      korti_milli: 'Корти Миллӣ',
+      other: 'Другой',
+    },
+    paymentPhoneLabel: 'Номер для перевода',
+    paymentPhonePlaceholder: '+992 90 123-45-67',
+    paymentCardLabel: 'Номер карты (необязательно)',
+    paymentCardPlaceholder: '5058 2701 0000 0000',
+    paymentQrLabel: 'QR-код магазина',
+    paymentQrUploadBtn: 'Загрузить фото QR-кода',
+    paymentQrReplaceBtn: 'Заменить',
+    paymentQrRemoveBtn: 'Удалить',
+    paymentQrCompressing: 'Сжатие QR-кода...',
+    paymentQrError: 'Не удалось обработать изображение QR. Выберите другой файл.',
+    paymentQrHint: 'Фото автоматически сжимается до 400×400px (работает быстро и офлайн).',
+    paymentIncludeToggleLabel: 'Добавлять реквизиты и QR в чек и напоминания',
+    paymentIncludeToggleHint: 'Отображается на PNG-чеке и в тексте для WhatsApp / Telegram',
+    paymentSavedToast: 'Реквизиты для оплаты сохранены',
+    paymentReceiptSectionTitle: 'Оплата переводом',
+    paymentCardShort: 'Карта',
+    reminderPaymentLine: (bank, details) => `\n\nДля перевода (${bank}): ${details}`,
+    quickQrButtonAria: 'Показать мой QR',
+    quickQrModalTitle: 'QR для оплаты',
+    quickQrScanHint: 'Покажите экран покупателю для сканирования QR-кода',
+    quickQrCopyPhoneBtn: 'Копировать номер',
+    quickQrCopyCardBtn: 'Копировать карту',
+    quickQrCopiedToast: 'Реквизиты скопированы',
 
     reminderDebtTemplate: (name, shop, amount) =>
       `Ассалому алайкум, ${name}! Напоминаем из магазина «${shop}»: ваш текущий баланс составляет ${amount} сомони. Спасибо!`,

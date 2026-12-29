@@ -22,6 +22,7 @@ interface CashboxPageProps {
   isSaving: boolean;
   onOpenAddEntry: (type: CashEntryType) => void;
   onDeleteEntry: (entryId: string) => Promise<boolean>;
+  onOpenQuickQr?: () => void;
   onOpenSettings: () => void;
   onRequestUnlockOwner?: () => void;
 }
@@ -33,6 +34,7 @@ export function CashboxPage({
   isSaving,
   onOpenAddEntry,
   onDeleteEntry,
+  onOpenQuickQr,
   onOpenSettings,
   onRequestUnlockOwner,
 }: CashboxPageProps) {
@@ -60,6 +62,7 @@ export function CashboxPage({
         shop={shop}
         language={language}
         subtitle={t.cashTitle}
+        onOpenQuickQr={onOpenQuickQr}
         onOpenSettings={onOpenSettings}
         onRequestUnlockOwner={onRequestUnlockOwner}
       />

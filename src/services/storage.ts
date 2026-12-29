@@ -11,6 +11,7 @@ import type {
   CreateTransactionInput,
   Customer,
   Language,
+  PaymentBank,
   Shop,
   ShoppingItem,
   Supplier,
@@ -21,6 +22,7 @@ import type {
   UserRole,
 } from '../types';
 import { roundMoney, toLocalDateString } from '../utils/finance';
+import { generateDemoQrDataUrl, isValidPaymentBank } from '../utils/paymentQr';
 import { normalizeTajikPhone } from '../utils/whatsapp';
 
 const DEMO_STORAGE_KEY = 'daftarcha_demo_v1';
@@ -36,6 +38,7 @@ interface DemoDatabase {
   shopping_list: ShoppingItem[];
   v2Seeded?: boolean;
   v3Seeded?: boolean;
+  v4Seeded?: boolean;
 }
 
 export type OfflineQueueItem =
@@ -725,6 +728,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
     ...v2,
     v2Seeded: true,
     v3Seeded: true,
+    v4Seeded: true,
   };
 }
 
@@ -744,7 +748,18 @@ function readDemoDb(): DemoDatabase {
     if (!raw) return empty;
     const parsed = JSON.parse(raw) as Partial<DemoDatabase>;
     const db: DemoDatabase = {
-      shop: parsed.shop ?? null,
+      shop: parsed.shop
+        ? {
+            ...parsed.shop,
+            payment_bank: isValidPaymentBank(parsed.shop.payment_bank)
+              ? parsed.shop.payment_bank
+              : null,
+            payment_phone: parsed.shop.payment_phone ?? null,
+            payment_card: parsed.shop.payment_card ?? null,
+            payment_qr_image: parsed.shop.payment_qr_image ?? null,
+            include_payment_in_receipt: parsed.shop.include_payment_in_receipt ?? true,
+          }
+        : null,
       customers: Array.isArray(parsed.customers)
         ? parsed.customers.map((c) => ({
             ...c,
@@ -766,6 +781,7 @@ function readDemoDb(): DemoDatabase {
       shopping_list: Array.isArray(parsed.shopping_list) ? parsed.shopping_list : [],
       v2Seeded: parsed.v2Seeded,
       v3Seeded: parsed.v3Seeded,
+      v4Seeded: parsed.v4Seeded,
     };
 
     let mutated = false;
@@ -790,6 +806,18 @@ function readDemoDb(): DemoDatabase {
         debtors[0].due_date = todayStr;
       }
       db.v3Seeded = true;
+      mutated = true;
+    }
+
+    // Upgrade existing v3 Demo users so Quick QR & Receipt payment block work right away
+    if (db.shop && !db.v4Seeded) {
+      if (!db.shop.payment_phone && !db.shop.payment_card && !db.shop.payment_qr_image) {
+        db.shop.payment_bank = 'alif';
+        db.shop.payment_phone = '+992 90 100-20-30';
+        db.shop.payment_qr_image = generateDemoQrDataUrl();
+        db.shop.include_payment_in_receipt = true;
+      }
+      db.v4Seeded = true;
       mutated = true;
     }
 
@@ -854,6 +882,14 @@ function normalizeShopRow(row: Record<string, unknown>): Shop {
     language: row.language === 'ru' ? 'ru' : 'tg',
     owner_pin_hash: row.owner_pin_hash ? String(row.owner_pin_hash) : null,
     privacy_mode_default: Boolean(row.privacy_mode_default),
+    payment_bank: isValidPaymentBank(row.payment_bank) ? row.payment_bank : null,
+    payment_phone: row.payment_phone ? String(row.payment_phone) : null,
+    payment_card: row.payment_card ? String(row.payment_card) : null,
+    payment_qr_image: row.payment_qr_image ? String(row.payment_qr_image) : null,
+    include_payment_in_receipt:
+      typeof row.include_payment_in_receipt === 'boolean'
+        ? row.include_payment_in_receipt
+        : true,
     created_at: String(row.created_at),
   };
 }
@@ -1012,6 +1048,11 @@ export async function createShop(input: {
       language: input.language,
       owner_pin_hash: null,
       privacy_mode_default: false,
+      payment_bank: 'alif',
+      payment_phone: '+992 90 100-20-30',
+      payment_card: null,
+      payment_qr_image: generateDemoQrDataUrl(),
+      include_payment_in_receipt: true,
       created_at: new Date().toISOString(),
     };
     const seeded = seedDemoData(shop);
@@ -1044,6 +1085,11 @@ export async function updateShop(
     language?: Language;
     owner_pin_hash?: string | null;
     privacy_mode_default?: boolean;
+    payment_bank?: PaymentBank | null;
+    payment_phone?: string | null;
+    payment_card?: string | null;
+    payment_qr_image?: string | null;
+    include_payment_in_receipt?: boolean;
   },
 ): Promise<Shop> {
   const payload: Record<string, unknown> = {};
@@ -1052,6 +1098,19 @@ export async function updateShop(
   if (patch.owner_pin_hash !== undefined) payload.owner_pin_hash = patch.owner_pin_hash;
   if (patch.privacy_mode_default !== undefined) {
     payload.privacy_mode_default = patch.privacy_mode_default;
+  }
+  if (patch.payment_bank !== undefined) payload.payment_bank = patch.payment_bank;
+  if (patch.payment_phone !== undefined) {
+    payload.payment_phone = patch.payment_phone?.trim() || null;
+  }
+  if (patch.payment_card !== undefined) {
+    payload.payment_card = patch.payment_card?.trim() || null;
+  }
+  if (patch.payment_qr_image !== undefined) {
+    payload.payment_qr_image = patch.payment_qr_image || null;
+  }
+  if (patch.include_payment_in_receipt !== undefined) {
+    payload.include_payment_in_receipt = patch.include_payment_in_receipt;
   }
 
   if (IS_DEMO_MODE) {
@@ -1064,6 +1123,19 @@ export async function updateShop(
       ...(patch.owner_pin_hash !== undefined ? { owner_pin_hash: patch.owner_pin_hash } : {}),
       ...(patch.privacy_mode_default !== undefined
         ? { privacy_mode_default: patch.privacy_mode_default }
+        : {}),
+      ...(patch.payment_bank !== undefined ? { payment_bank: patch.payment_bank } : {}),
+      ...(patch.payment_phone !== undefined
+        ? { payment_phone: patch.payment_phone?.trim() || null }
+        : {}),
+      ...(patch.payment_card !== undefined
+        ? { payment_card: patch.payment_card?.trim() || null }
+        : {}),
+      ...(patch.payment_qr_image !== undefined
+        ? { payment_qr_image: patch.payment_qr_image || null }
+        : {}),
+      ...(patch.include_payment_in_receipt !== undefined
+        ? { include_payment_in_receipt: patch.include_payment_in_receipt }
         : {}),
     };
     writeDemoDb(db);
@@ -1958,6 +2030,11 @@ export async function resetDemoData(shopName?: string, language?: Language): Pro
     language: language ?? existing?.language ?? 'tg',
     owner_pin_hash: existing?.owner_pin_hash ?? null,
     privacy_mode_default: existing?.privacy_mode_default ?? false,
+    payment_bank: existing?.payment_bank ?? 'alif',
+    payment_phone: existing?.payment_phone ?? '+992 90 100-20-30',
+    payment_card: existing?.payment_card ?? null,
+    payment_qr_image: existing?.payment_qr_image ?? generateDemoQrDataUrl(),
+    include_payment_in_receipt: existing?.include_payment_in_receipt ?? true,
     created_at: new Date().toISOString(),
   };
   const seeded = seedDemoData(shop);

@@ -1,9 +1,15 @@
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
-import type { Customer, Language, Transaction } from '../types';
+import type { Customer, Language, Shop, Transaction } from '../types';
+import {
+  formatCardNumber,
+  loadImageElement,
+  normalizePaymentPhoneForDisplay,
+  shouldIncludePaymentInReceipt,
+} from './paymentQr';
 import { formatTajikPhone } from './whatsapp';
 
 export interface ReceiptCanvasParams {
-  shopName: string;
+  shop: Shop;
   customer: Customer;
   transactions: Transaction[];
   lang: Language;
@@ -38,12 +44,14 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
 
 /**
  * Draws a crisp 2x Retina branded receipt onto an HTMLCanvasElement.
+ * Preloads payment QR image via Promise before rendering so it never draws blank.
  */
-export function renderReceiptToCanvas(
+export async function renderReceiptToCanvas(
   canvas: HTMLCanvasElement,
   params: ReceiptCanvasParams,
-): void {
-  const { shopName, customer, transactions, lang } = params;
+): Promise<void> {
+  const { shop, customer, transactions, lang } = params;
+  const shopName = shop.name;
   const t = translations[lang];
   const recentTxs = transactions.slice(0, 5);
 
@@ -54,11 +62,39 @@ export function renderReceiptToCanvas(
       : '') ||
     '#0F766E';
 
+  const hasDebt = customer.balance > 0;
+  const showPayment = hasDebt && shouldIncludePaymentInReceipt(shop);
+  const paymentPhone = showPayment ? normalizePaymentPhoneForDisplay(shop.payment_phone) : '';
+  const paymentCard =
+    showPayment && shop.payment_card ? formatCardNumber(shop.payment_card) : '';
+  const paymentBankLabel =
+    showPayment && shop.payment_bank ? t.paymentBankNames[shop.payment_bank] : '';
+
+  let qrImg: HTMLImageElement | null = null;
+  if (showPayment && shop.payment_qr_image) {
+    try {
+      qrImg = await loadImageElement(shop.payment_qr_image);
+    } catch {
+      qrImg = null;
+    }
+  }
+
+  const shouldRenderPaymentBlock =
+    showPayment && Boolean(qrImg || paymentPhone || paymentCard);
+
   const dpr = 2;
   const logicalW = 380;
   const rowHeight = 44;
   const opsSectionHeight = recentTxs.length > 0 ? 40 + recentTxs.length * rowHeight : 58;
-  const logicalH = 310 + opsSectionHeight;
+  const phoneExtraHeight = customer.phone ? 17 : 0;
+  const paymentBlockHeight = shouldRenderPaymentBlock
+    ? qrImg
+      ? 136
+      : paymentCard && paymentPhone
+        ? 96
+        : 76
+    : 0;
+  const logicalH = 304 + phoneExtraHeight + opsSectionHeight + paymentBlockHeight;
 
   canvas.width = logicalW * dpr;
   canvas.height = logicalH * dpr;
@@ -157,7 +193,6 @@ export function renderReceiptToCanvas(
 
   // Highlight Balance Box
   y += 16;
-  const hasDebt = customer.balance > 0;
   const boxH = 74;
   drawRoundedRect(ctx, innerX, y, innerW, boxH, 14);
   ctx.fillStyle = hasDebt ? '#FEF2F2' : '#ECFDF3';
@@ -231,6 +266,97 @@ export function renderReceiptToCanvas(
       }
     });
     y += recentTxs.length * rowHeight + 10;
+  }
+
+  // Optional Payment Transfer Details & QR Block (only when customer owes money)
+  if (shouldRenderPaymentBlock) {
+    y += 6;
+    ctx.save();
+    ctx.strokeStyle = '#E5E7EB';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(innerX, y);
+    ctx.lineTo(innerRight, y);
+    ctx.stroke();
+    ctx.restore();
+
+    y += 14;
+    const payCardH = qrImg ? 108 : paymentCard && paymentPhone ? 68 : 48;
+    drawRoundedRect(ctx, innerX, y, innerW, payCardH, 14);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fill();
+    ctx.strokeStyle = '#E2E8F0';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const qrBoxSize = 86;
+    const textLeft = innerX + 12;
+    const textMaxW = qrImg ? innerW - qrBoxSize - 30 : innerW - 24;
+
+    let py = y + 19;
+    ctx.font = `700 10px ${fontStack}`;
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'left';
+    ctx.fillText(t.paymentReceiptSectionTitle.toUpperCase(), textLeft, py);
+
+    if (paymentBankLabel) {
+      py += 18;
+      ctx.font = `700 13px ${fontStack}`;
+      ctx.fillStyle = '#111827';
+      ctx.fillText(truncateText(ctx, paymentBankLabel, textMaxW), textLeft, py);
+    }
+
+    if (paymentPhone) {
+      py += 20;
+      ctx.font = `800 14.5px ${fontStack}`;
+      ctx.fillStyle = '#0F172A';
+      ctx.fillText(truncateText(ctx, paymentPhone, textMaxW), textLeft, py);
+    }
+
+    if (paymentCard) {
+      py += 17;
+      ctx.font = `600 11px ${fontStack}`;
+      ctx.fillStyle = '#475569';
+      ctx.fillText(
+        truncateText(ctx, `${t.paymentCardShort}: ${paymentCard}`, textMaxW),
+        textLeft,
+        py,
+      );
+    }
+
+    if (qrImg) {
+      const qrX = innerRight - qrBoxSize - 10;
+      const qrY = y + Math.round((payCardH - qrBoxSize) / 2);
+
+      // Pure white rounded frame around QR for reliable camera scanning
+      ctx.save();
+      drawRoundedRect(ctx, qrX, qrY, qrBoxSize, qrBoxSize, 10);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Clip inside rounded frame with small quiet padding
+      const inset = 5;
+      const drawArea = qrBoxSize - inset * 2;
+      drawRoundedRect(ctx, qrX + inset, qrY + inset, drawArea, drawArea, 6);
+      ctx.clip();
+
+      const imgW = qrImg.naturalWidth || qrImg.width;
+      const imgH = qrImg.naturalHeight || qrImg.height;
+      const ratio = Math.min(drawArea / imgW, drawArea / imgH);
+      const dw = imgW * ratio;
+      const dh = imgH * ratio;
+      const dx = qrX + inset + (drawArea - dw) / 2;
+      const dy = qrY + inset + (drawArea - dh) / 2;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(qrImg, dx, dy, dw, dh);
+      ctx.restore();
+    }
   }
 
   // Footer divider & polite signature
