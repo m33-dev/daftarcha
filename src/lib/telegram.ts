@@ -25,31 +25,50 @@ export function getTelegramUser(): TelegramUserInfo | null {
   }
 }
 
-function applyTelegramTheme(): void {
+export function getTelegramColorScheme(): 'light' | 'dark' | null {
+  if (!isTelegramMiniApp()) return null;
+  try {
+    return WebApp.colorScheme === 'dark' ? 'dark' : 'light';
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeTelegramThemeChange(callback: () => void): () => void {
+  if (!isTelegramMiniApp()) return () => {};
+  try {
+    WebApp.onEvent('themeChanged', callback);
+    return () => {
+      try {
+        WebApp.offEvent('themeChanged', callback);
+      } catch {
+        // ignore
+      }
+    };
+  } catch {
+    return () => {};
+  }
+}
+
+export function syncTelegramChromeColors(resolvedTheme: 'light' | 'dark'): void {
+  const chromeHex = resolvedTheme === 'dark' ? '#0A0A0C' : '#F2F2F7';
+
+  // Keep PWA / Android browser status bar synced
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta) {
+    themeMeta.setAttribute('content', chromeHex);
+  }
+
   if (!isTelegramMiniApp()) return;
   try {
-    const scheme = WebApp.colorScheme === 'dark' ? 'dark' : 'light';
-    const root = document.documentElement;
-    root.dataset.tgTheme = scheme;
-    root.style.colorScheme = scheme;
-
-    const p = WebApp.themeParams;
-    if (p?.bg_color) root.style.setProperty('--tg-bg', p.bg_color);
-    if (p?.secondary_bg_color) root.style.setProperty('--tg-secondary-bg', p.secondary_bg_color);
-    if (p?.section_bg_color) root.style.setProperty('--tg-surface', p.section_bg_color);
-    if (p?.text_color) root.style.setProperty('--tg-text', p.text_color);
-    if (p?.hint_color) root.style.setProperty('--tg-muted', p.hint_color);
-    if (p?.button_color) root.style.setProperty('--tg-button', p.button_color);
-    if (p?.button_text_color) root.style.setProperty('--tg-button-text', p.button_text_color);
-
     if (typeof WebApp.setHeaderColor === 'function') {
-      WebApp.setHeaderColor(scheme === 'dark' ? '#0B1215' : '#0F766E');
+      WebApp.setHeaderColor(chromeHex);
     }
-    if (typeof WebApp.setBackgroundColor === 'function' && p?.bg_color) {
-      WebApp.setBackgroundColor(p.bg_color);
+    if (typeof WebApp.setBackgroundColor === 'function') {
+      WebApp.setBackgroundColor(chromeHex);
     }
   } catch {
-    // Older Telegram clients may ignore unsupported theming calls.
+    // Older Telegram clients may ignore custom hex header/background colors.
   }
 }
 
@@ -61,31 +80,8 @@ export function initTelegramApp(): () => void {
     } catch {
       // Safe fallback outside Telegram WebView
     }
-    applyTelegramTheme();
-
-    const handleThemeChanged = () => applyTelegramTheme();
-    try {
-      WebApp.onEvent('themeChanged', handleThemeChanged);
-      return () => {
-        try {
-          WebApp.offEvent('themeChanged', handleThemeChanged);
-        } catch {
-          // ignore
-        }
-      };
-    } catch {
-      return () => {};
-    }
   }
-
-  // Outside Telegram: ensure color-scheme stays synced with system preference changes
-  const mq = window.matchMedia('(prefers-color-scheme: dark)');
-  const onChange = () => {
-    delete document.documentElement.dataset.tgTheme;
-    document.documentElement.style.colorScheme = 'light dark';
-  };
-  mq.addEventListener('change', onChange);
-  return () => mq.removeEventListener('change', onChange);
+  return () => {};
 }
 
 export function syncTelegramBackButton(visible: boolean, onBack: () => void): () => void {
@@ -108,6 +104,24 @@ export function syncTelegramBackButton(visible: boolean, onBack: () => void): ()
     };
   } catch {
     return () => {};
+  }
+}
+
+export function triggerHapticSelection(): void {
+  if (isTelegramMiniApp()) {
+    try {
+      WebApp.HapticFeedback.selectionChanged();
+      return;
+    } catch {
+      // fall through
+    }
+  }
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(6);
+    }
+  } catch {
+    // ignore
   }
 }
 

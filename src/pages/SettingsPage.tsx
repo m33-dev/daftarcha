@@ -9,6 +9,7 @@ import {
   Sparkles,
   Store,
 } from 'lucide-react';
+import { AppearanceSettings } from '../components/AppearanceSettings';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LanguageSwitch } from '../components/LanguageSwitch';
 import { translations } from '../i18n/translations';
@@ -95,6 +96,9 @@ export function SettingsPage({
       </header>
 
       <main className="flex flex-col gap-4">
+        {/* Appearance & Theme Engine */}
+        <AppearanceSettings language={language} shopName={shop.name} />
+
         {/* Language */}
         <section className="app-card rounded-3xl p-5">
           <div className="mb-3 flex items-center gap-2.5">

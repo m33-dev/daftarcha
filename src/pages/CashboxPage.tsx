@@ -51,7 +51,7 @@ export function CashboxPage({
   ];
 
   return (
-    <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-24 safe-top">
+    <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-28 safe-top">
       <ShopHeader
         shop={shop}
         language={language}

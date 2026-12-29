@@ -94,21 +94,21 @@ export function DashboardPage({
   ];
 
   return (
-    <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-36 safe-top">
+    <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-40 safe-top">
       <ShopHeader shop={shop} language={language} onOpenSettings={onOpenSettings} />
 
       {/* Hero KPI Card */}
       <section aria-label={t.kpiTotalDebtLabel} className="hero-kpi mb-4 rounded-3xl p-5">
-        <p className="text-sm font-medium text-teal-100">{t.kpiTotalDebtLabel}</p>
+        <p className="text-sm font-medium text-white/85">{t.kpiTotalDebtLabel}</p>
         <p className="mt-1 text-4xl font-extrabold tracking-tight tabular-nums">
           {formatSomoni(stats.totalDebt, language)}
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/16 px-3 py-1.5 text-xs font-semibold text-white">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white">
             <Users className="h-3.5 w-3.5" aria-hidden="true" />
             {t.kpiActiveDebtors(stats.activeDebtors)}
           </span>
-          <span className="inline-flex items-center rounded-full bg-black/15 px-3 py-1.5 text-xs font-medium text-teal-50">
+          <span className="inline-flex items-center rounded-full bg-black/18 px-3 py-1.5 text-xs font-medium text-white/90">
             {t.kpiTotalCustomers(stats.totalCount)}
           </span>
         </div>
@@ -304,7 +304,7 @@ export function DashboardPage({
       {/* Floating Action Button positioned clear of BottomNav */}
       <div
         className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
-        style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom, 0px))' }}
+        style={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' }}
       >
         <div className="flex w-full max-w-lg justify-end">
           <button

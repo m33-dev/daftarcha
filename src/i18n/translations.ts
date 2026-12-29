@@ -242,6 +242,31 @@ export interface TranslationDict {
 
   // Settings
   settingsTitle: string;
+  settingsAppearanceSection: string;
+  settingsAppearanceHint: string;
+  settingsThemeModeLabel: string;
+  settingsThemeLight: string;
+  settingsThemeDark: string;
+  settingsThemeAuto: string;
+  settingsThemeAutoCurrent: (current: string) => string;
+  settingsAccentLabel: string;
+  settingsAccentNames: {
+    emerald: string;
+    blue: string;
+    violet: string;
+    amber: string;
+    rose: string;
+  };
+  settingsFontSizeLabel: string;
+  settingsFontNormal: string;
+  settingsFontLarge: string;
+  settingsFontXLarge: string;
+  settingsNavStyleLabel: string;
+  settingsNavFloating: string;
+  settingsNavDocked: string;
+  settingsPreviewLabel: string;
+  settingsPreviewSampleName: string;
+  settingsPreviewSampleAction: string;
   settingsLanguageSection: string;
   settingsLanguageHint: string;
   settingsShopSection: string;
@@ -553,6 +578,31 @@ export const translations: Record<Language, TranslationDict> = {
 
     // Settings
     settingsTitle: 'Танзимот',
+    settingsAppearanceSection: 'Намуди зоҳирӣ',
+    settingsAppearanceHint: 'Мавзӯъ, ранги асосӣ, андозаи матн ва услуби панел.',
+    settingsThemeModeLabel: 'Мавзӯи экран',
+    settingsThemeLight: 'Равшан',
+    settingsThemeDark: 'Торик',
+    settingsThemeAuto: 'Худкор',
+    settingsThemeAutoCurrent: (current) => `Ҳозир: ${current}`,
+    settingsAccentLabel: 'Ранги асосӣ',
+    settingsAccentNames: {
+      emerald: 'Зумуррад',
+      blue: 'Кабуд (iOS)',
+      violet: 'Бунафш',
+      amber: 'Норанҷӣ',
+      rose: 'Гулобӣ',
+    },
+    settingsFontSizeLabel: 'Андозаи матн',
+    settingsFontNormal: 'Оддӣ',
+    settingsFontLarge: 'Калон',
+    settingsFontXLarge: 'Хеле калон',
+    settingsNavStyleLabel: 'Намуди панели поён',
+    settingsNavFloating: 'iOS Шиновар',
+    settingsNavDocked: 'Классикӣ',
+    settingsPreviewLabel: 'Пешнамоиши зинда',
+    settingsPreviewSampleName: 'Фарҳод Раҳимов',
+    settingsPreviewSampleAction: 'Қарз',
     settingsLanguageSection: 'Забони барнома',
     settingsLanguageHint: 'Ҳамаи тугмаҳо, бахшҳо ва матни ёдовариҳо дарҳол иваз мешаванд.',
     settingsShopSection: 'Мағоза',
@@ -861,6 +911,31 @@ export const translations: Record<Language, TranslationDict> = {
 
     // Settings
     settingsTitle: 'Настройки',
+    settingsAppearanceSection: 'Оформление',
+    settingsAppearanceHint: 'Тема, акцентный цвет, размер шрифта и стиль нижней панели.',
+    settingsThemeModeLabel: 'Тема экрана',
+    settingsThemeLight: 'Светлая',
+    settingsThemeDark: 'Тёмная',
+    settingsThemeAuto: 'Авто',
+    settingsThemeAutoCurrent: (current) => `Сейчас: ${current}`,
+    settingsAccentLabel: 'Акцентный цвет',
+    settingsAccentNames: {
+      emerald: 'Изумрудный',
+      blue: 'iOS Синий',
+      violet: 'Фиолетовый',
+      amber: 'Янтарный',
+      rose: 'Коралловый',
+    },
+    settingsFontSizeLabel: 'Размер шрифта',
+    settingsFontNormal: 'Обычный',
+    settingsFontLarge: 'Крупный',
+    settingsFontXLarge: 'Очень крупный',
+    settingsNavStyleLabel: 'Стиль нижней панели',
+    settingsNavFloating: 'iOS Парящая',
+    settingsNavDocked: 'Классическая',
+    settingsPreviewLabel: 'Живое превью',
+    settingsPreviewSampleName: 'Фарҳод Раҳимов',
+    settingsPreviewSampleAction: 'Долг',
     settingsLanguageSection: 'Язык интерфейса',
     settingsLanguageHint: 'Все надписи, категории и шаблоны напоминаний переключаются мгновенно.',
     settingsShopSection: 'Магазин',

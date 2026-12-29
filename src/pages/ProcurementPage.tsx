@@ -113,7 +113,7 @@ export function ProcurementPage({
   return (
     <div
       className={`screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 safe-top ${
-        subTab === 'suppliers' ? 'pb-36' : 'pb-24'
+        subTab === 'suppliers' ? 'pb-40' : 'pb-28'
       }`}
     >
       <ShopHeader
@@ -424,7 +424,7 @@ export function ProcurementPage({
           {/* Add Supplier FAB */}
           <div
             className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
-            style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom, 0px))' }}
+            style={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' }}
           >
             <div className="flex w-full max-w-lg justify-end">
               <button

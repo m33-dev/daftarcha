@@ -4,10 +4,38 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#0F766E" />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('daftarcha_appearance_v1');
+          var cfg = raw ? JSON.parse(raw) : {};
+          var mode = cfg.mode === 'light' || cfg.mode === 'dark' || cfg.mode === 'auto' ? cfg.mode : 'auto';
+          var tg = window.Telegram && window.Telegram.WebApp;
+          var tgScheme = tg && tg.initData && tg.colorScheme ? tg.colorScheme : null;
+          var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var resolved = mode === 'auto' ? (tgScheme || (sysDark ? 'dark' : 'light')) : mode;
+
+          var root = document.documentElement;
+          root.classList.toggle('dark', resolved === 'dark');
+
+          var accent = cfg.accent || 'emerald';
+          root.dataset.accent = accent;
+
+          var sizes = { normal: '16px', large: '17.5px', xlarge: '19px' };
+          root.style.fontSize = sizes[cfg.fontScale] || '16px';
+
+          var csMeta = document.querySelector('meta[name="color-scheme"]');
+          if (csMeta) csMeta.setAttribute('content', mode === 'auto' ? 'light dark' : resolved);
+
+          var tcMeta = document.querySelector('meta[name="theme-color"]');
+          if (tcMeta) tcMeta.setAttribute('content', resolved === 'dark' ? '#0A0A0C' : '#F2F2F7');
+        } catch (e) {}
+      })();
+    </script>
+    <meta name="theme-color" content="#F2F2F7" />
     <meta
       name="description"
-      content="Дафтарча — цифровая книга учета долгов для магазинов у дома в Таджикистане"
+      content="Дафтарча — карманный помощник и цифровая книга учета долгов для магазинов у дома в Таджикистане"
     />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon-192.png" />

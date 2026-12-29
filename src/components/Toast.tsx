@@ -12,10 +12,13 @@ export function Toast({ message }: ToastProps) {
       role="status"
       aria-live="polite"
       className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-4"
-      style={{ paddingBottom: 'calc(5.25rem + env(safe-area-inset-bottom, 0px))' }}
+      style={{ paddingBottom: 'calc(6rem + env(safe-area-inset-bottom, 0px))' }}
     >
-      <div className="screen-enter inline-flex max-w-sm items-center gap-2 rounded-full bg-[#13201b] px-4 py-2.5 text-sm font-medium text-white shadow-lg dark:bg-[#ecf3f0] dark:text-[#0c1412]">
-        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400 dark:text-emerald-700" aria-hidden="true" />
+      <div className="screen-enter inline-flex max-w-sm items-center gap-2 rounded-full bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl ring-1 ring-white/10 dark:bg-zinc-100 dark:text-zinc-950 dark:ring-black/10">
+        <CheckCircle2
+          className="h-4 w-4 shrink-0 text-emerald-400 dark:text-emerald-600"
+          aria-hidden="true"
+        />
         <span>{message}</span>
       </div>
     </div>
