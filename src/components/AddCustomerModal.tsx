@@ -32,19 +32,29 @@ export function AddCustomerModal({
   const phoneHintId = useId();
   const phoneErrId = useId();
   const notesId = useId();
+  const limitId = useId();
+  const limitHintId = useId();
+  const limitErrId = useId();
   const debtId = useId();
   const debtHintId = useId();
   const debtErrId = useId();
 
   const nameRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
+  const limitRef = useRef<HTMLInputElement>(null);
   const debtRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
+  const [creditLimit, setCreditLimit] = useState('');
   const [initialDebt, setInitialDebt] = useState('');
-  const [errors, setErrors] = useState<{ name?: string; phone?: string; debt?: string }>({});
+  const [errors, setErrors] = useState<{
+    name?: string;
+    phone?: string;
+    limit?: string;
+    debt?: string;
+  }>({});
 
   useEffect(() => {
     if (!open) return;
@@ -52,11 +62,13 @@ export function AddCustomerModal({
       setName(customer.name);
       setPhone(customer.phone ? formatTajikPhone(customer.phone) : '');
       setNotes(customer.notes);
+      setCreditLimit(customer.credit_limit !== null ? String(customer.credit_limit) : '');
       setInitialDebt('');
     } else {
       setName('');
       setPhone('');
       setNotes('');
+      setCreditLimit('');
       setInitialDebt('');
     }
     setErrors({});
@@ -73,7 +85,7 @@ export function AddCustomerModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const nextErrors: { name?: string; phone?: string; debt?: string } = {};
+    const nextErrors: { name?: string; phone?: string; limit?: string; debt?: string } = {};
 
     if (!name.trim()) {
       nextErrors.name = t.customerNameError;
@@ -81,6 +93,16 @@ export function AddCustomerModal({
     const phoneErr = validatePhoneField(phone);
     if (phoneErr) {
       nextErrors.phone = phoneErr;
+    }
+
+    let parsedLimit: number | null = null;
+    if (creditLimit.trim()) {
+      const val = parseDecimalInput(creditLimit);
+      if (!Number.isFinite(val) || val <= 0) {
+        nextErrors.limit = t.customerCreditLimitError;
+      } else {
+        parsedLimit = val;
+      }
     }
 
     let parsedDebt = 0;
@@ -98,6 +120,7 @@ export function AddCustomerModal({
       triggerHapticNotification('error');
       if (nextErrors.name) nameRef.current?.focus();
       else if (nextErrors.phone) phoneRef.current?.focus();
+      else if (nextErrors.limit) limitRef.current?.focus();
       else if (nextErrors.debt) debtRef.current?.focus();
       return;
     }
@@ -106,6 +129,7 @@ export function AddCustomerModal({
       name: name.trim(),
       phone: phone.trim() ? normalizeTajikPhone(phone) : '',
       notes: notes.trim(),
+      credit_limit: parsedLimit,
       initialDebt: parsedDebt > 0 ? parsedDebt : undefined,
     });
   };
@@ -120,7 +144,10 @@ export function AddCustomerModal({
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={nameId} className="text-sm font-semibold text-[var(--text)]">
-            {t.customerNameLabel} <span className="text-[var(--danger-ink)]" aria-hidden="true">*</span>
+            {t.customerNameLabel}{' '}
+            <span className="text-[var(--danger-ink)]" aria-hidden="true">
+              *
+            </span>
           </label>
           <input
             ref={nameRef}
@@ -182,6 +209,42 @@ export function AddCustomerModal({
           {errors.phone && (
             <p id={phoneErrId} role="alert" className="text-sm font-medium text-[var(--danger-ink)]">
               {errors.phone}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={limitId} className="text-sm font-semibold text-[var(--text)]">
+            {t.customerCreditLimitLabel}
+          </label>
+          <div className="relative flex items-center">
+            <input
+              ref={limitRef}
+              id={limitId}
+              name="credit_limit"
+              type="text"
+              inputMode="decimal"
+              enterKeyHint="next"
+              placeholder={t.customerCreditLimitPlaceholder}
+              value={creditLimit}
+              onChange={(e) => {
+                setCreditLimit(e.target.value.replace(/[^\d.,]/g, ''));
+                if (errors.limit) setErrors((prev) => ({ ...prev, limit: undefined }));
+              }}
+              aria-invalid={errors.limit ? 'true' : undefined}
+              aria-describedby={errors.limit ? `${limitHintId} ${limitErrId}` : limitHintId}
+              className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-3.5 pr-10 text-[var(--text)] tabular-nums placeholder:text-[var(--text-muted)]/70"
+            />
+            <span className="pointer-events-none absolute right-3.5 text-sm font-bold text-[var(--text-muted)]">
+              {t.currencyShort}
+            </span>
+          </div>
+          <span id={limitHintId} className="text-xs text-[var(--text-muted)]">
+            {t.customerCreditLimitHint}
+          </span>
+          {errors.limit && (
+            <p id={limitErrId} role="alert" className="text-sm font-medium text-[var(--danger-ink)]">
+              {errors.limit}
             </p>
           )}
         </div>

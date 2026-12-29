@@ -1,17 +1,19 @@
 import { useId, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronRight,
+  Clock,
   Plus,
   Search,
-  Settings,
   Users,
   X,
 } from 'lucide-react';
+import { ShopHeader } from '../components/ShopHeader';
 import { formatShortDate, formatSomoni, translations } from '../i18n/translations';
-import { IS_DEMO_MODE } from '../lib/supabase';
 import { triggerHapticImpact } from '../lib/telegram';
 import type { Customer, CustomerFilter, Language, Shop } from '../types';
+import { isCustomerOverdue, isOverCreditLimit } from '../utils/finance';
 import { formatTajikPhone } from '../utils/whatsapp';
 
 interface DashboardPageProps {
@@ -46,12 +48,14 @@ export function DashboardPage({
   const stats = useMemo(() => {
     let totalDebt = 0;
     let activeDebtors = 0;
+    let overdueCount = 0;
     let paidCount = 0;
 
     for (const c of customers) {
       if (c.balance > 0) {
         totalDebt += c.balance;
         activeDebtors += 1;
+        if (isCustomerOverdue(c)) overdueCount += 1;
       } else {
         paidCount += 1;
       }
@@ -59,6 +63,7 @@ export function DashboardPage({
     return {
       totalDebt: Math.round(totalDebt * 100) / 100,
       activeDebtors,
+      overdueCount,
       paidCount,
       totalCount: customers.length,
     };
@@ -70,6 +75,7 @@ export function DashboardPage({
 
     return customers.filter((c) => {
       if (filter === 'debt' && c.balance <= 0) return false;
+      if (filter === 'overdue' && !isCustomerOverdue(c)) return false;
       if (filter === 'paid' && c.balance > 0) return false;
 
       if (!q) return true;
@@ -80,56 +86,16 @@ export function DashboardPage({
     });
   }, [customers, filter, searchQuery]);
 
-  const filterTabs: Array<{ id: CustomerFilter; label: string; count: number }> = [
+  const filterTabs: Array<{ id: CustomerFilter; label: string; count: number; warn?: boolean }> = [
     { id: 'all', label: t.filterAll, count: stats.totalCount },
     { id: 'debt', label: t.filterDebt, count: stats.activeDebtors },
+    { id: 'overdue', label: t.filterOverdue, count: stats.overdueCount, warn: stats.overdueCount > 0 },
     { id: 'paid', label: t.filterPaid, count: stats.paidCount },
   ];
 
   return (
-    <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-28 safe-top">
-      {/* Top Bar */}
-      <header className="mb-4 flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <img
-            src="/icon.svg"
-            alt=""
-            width={36}
-            height={36}
-            className="h-9 w-9 shrink-0 rounded-xl shadow-sm"
-            aria-hidden="true"
-          />
-          <div className="min-w-0">
-            <h1 className="text-lg font-extrabold leading-tight tracking-tight text-[var(--text)]">
-              {shop.name}
-            </h1>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-[var(--text-muted)]">{t.appName}</span>
-              <span
-                className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                  IS_DEMO_MODE
-                    ? 'bg-[var(--warning-soft)] text-[var(--warning-ink)]'
-                    : 'bg-[var(--success-soft)] text-[var(--success-ink)]'
-                }`}
-              >
-                {IS_DEMO_MODE ? t.demoBadge : t.onlineBadge}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            triggerHapticImpact('light');
-            onOpenSettings();
-          }}
-          aria-label={t.openSettings}
-          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition-colors hover:bg-[var(--surface-subtle)] active:scale-95"
-        >
-          <Settings className="h-5 w-5" aria-hidden="true" />
-        </button>
-      </header>
+    <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-36 safe-top">
+      <ShopHeader shop={shop} language={language} onOpenSettings={onOpenSettings} />
 
       {/* Hero KPI Card */}
       <section aria-label={t.kpiTotalDebtLabel} className="hero-kpi mb-4 rounded-3xl p-5">
@@ -185,11 +151,11 @@ export function DashboardPage({
         </div>
       </search>
 
-      {/* Filter Tabs */}
+      {/* Filter Tabs (including Overdue >14 days) */}
       <div
         role="tablist"
         aria-label={t.filterAll}
-        className="mb-4 flex gap-1 rounded-2xl bg-[var(--surface-subtle)] p-1"
+        className="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto rounded-2xl bg-[var(--surface-subtle)] p-1"
       >
         {filterTabs.map((tab) => {
           const active = filter === tab.id;
@@ -205,7 +171,7 @@ export function DashboardPage({
                   setFilter(tab.id);
                 }
               }}
-              className={`inline-flex min-h-11 flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition-all active:scale-[0.98] sm:text-sm ${
+              className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-bold transition-all active:scale-[0.98] ${
                 active
                   ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm ring-1 ring-[var(--border)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -214,9 +180,11 @@ export function DashboardPage({
               <span>{tab.label}</span>
               <span
                 className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${
-                  active
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'bg-[var(--border)]/60 text-[var(--text-muted)]'
+                  tab.warn && !active
+                    ? 'bg-[var(--warning-soft)] text-[var(--warning-ink)]'
+                    : active
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'bg-[var(--border)]/60 text-[var(--text-muted)]'
                 }`}
               >
                 {tab.count}
@@ -244,6 +212,8 @@ export function DashboardPage({
           filteredCustomers.map((customer) => {
             const hasDebt = customer.balance > 0;
             const isCredit = customer.balance < 0;
+            const overLimit = isOverCreditLimit(customer);
+            const overdue = isCustomerOverdue(customer);
             const subtitle = customer.phone
               ? formatTajikPhone(customer.phone)
               : customer.notes || t.noPhone;
@@ -256,14 +226,16 @@ export function DashboardPage({
                   triggerHapticImpact('light');
                   onSelectCustomer(customer.id);
                 }}
-                className="app-card flex min-h-[76px] w-full items-center gap-3.5 rounded-2xl p-3.5 text-left transition-all hover:border-[var(--border-strong)] active:scale-[0.99]"
+                className="app-card flex min-h-[78px] w-full items-center gap-3 rounded-2xl p-3.5 text-left transition-all hover:border-[var(--border-strong)] active:scale-[0.99]"
               >
                 <div
                   aria-hidden="true"
                   className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-sm font-extrabold ${
-                    hasDebt
-                      ? 'bg-[var(--danger-soft)] text-[var(--danger-ink)]'
-                      : 'bg-[var(--success-soft)] text-[var(--success-ink)]'
+                    overLimit
+                      ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                      : hasDebt
+                        ? 'bg-[var(--danger-soft)] text-[var(--danger-ink)]'
+                        : 'bg-[var(--success-soft)] text-[var(--success-ink)]'
                   }`}
                 >
                   {getInitials(customer.name)}
@@ -275,16 +247,27 @@ export function DashboardPage({
                   </div>
                   <div className="mt-0.5 text-xs text-[var(--text-muted)]">
                     <span>{subtitle}</span>
-                    {customer.notes && customer.phone && (
-                      <span className="hidden sm:inline"> · {customer.notes}</span>
-                    )}
                   </div>
-                  <div className="mt-0.5 text-[11px] font-medium text-[var(--text-muted)]/85">
-                    {formatShortDate(customer.updated_at, language)}
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-[var(--text-muted)]/85">
+                      {formatShortDate(customer.updated_at, language)}
+                    </span>
+                    {overLimit && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500/20 to-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-700 dark:text-amber-300">
+                        <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        {t.limitExceededBadge}
+                      </span>
+                    )}
+                    {overdue && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning-ink)]">
+                        <Clock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                        {t.overdueHintBadge}
+                      </span>
+                    )}
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1">
                   <div className="text-right">
                     <div
                       className={`text-base font-extrabold tabular-nums ${
@@ -318,8 +301,11 @@ export function DashboardPage({
         )}
       </main>
 
-      {/* Floating Action Button */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center safe-bottom-bar">
+      {/* Floating Action Button positioned clear of BottomNav */}
+      <div
+        className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
+        style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom, 0px))' }}
+      >
         <div className="flex w-full max-w-lg justify-end">
           <button
             type="button"
@@ -327,7 +313,7 @@ export function DashboardPage({
               triggerHapticImpact('medium');
               onOpenAddCustomer();
             }}
-            className="fab-shadow pointer-events-auto inline-flex min-h-[54px] items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-bold text-[var(--accent-text)] transition-all hover:bg-[var(--accent-hover)] active:scale-95"
+            className="fab-shadow pointer-events-auto inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-bold text-[var(--accent-text)] transition-all hover:bg-[var(--accent-hover)] active:scale-95"
           >
             <Plus className="h-5 w-5" aria-hidden="true" />
             <span>{t.addCustomerFab}</span>

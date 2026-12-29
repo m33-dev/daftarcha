@@ -1,5 +1,5 @@
 import { formatAmountNumber, translations } from '../i18n/translations';
-import type { Language } from '../types';
+import type { Language, ShoppingItem } from '../types';
 
 /**
  * Normalizes Tajikistan phone numbers into `992XXXXXXXXX` format.
@@ -9,7 +9,6 @@ export function normalizeTajikPhone(raw: string): string {
   const digits = raw.replace(/\D/g, '');
   if (!digits) return '';
 
-  // Remove international 00 prefix if present
   const stripped = digits.startsWith('00') ? digits.slice(2) : digits;
 
   if (stripped.startsWith('992') && stripped.length === 12) {
@@ -102,4 +101,28 @@ export function buildWhatsAppUrl(phone: string, text: string): string {
 
 export function buildTelegramShareUrl(text: string): string {
   return `https://t.me/share/url?url=&text=${encodeURIComponent(text)}`;
+}
+
+export function buildShoppingListText(
+  items: ShoppingItem[],
+  shopName: string,
+  lang: Language,
+): string {
+  const pending = items.filter((item) => !item.is_bought);
+  if (pending.length === 0) return '';
+  const header = translations[lang].shoppingWhatsAppHeader(shopName);
+  const lines = pending.map((item, idx) => {
+    const qty = item.quantity.trim();
+    return qty ? `${idx + 1}. ${item.item_name} — ${qty}` : `${idx + 1}. ${item.item_name}`;
+  });
+  return `${header}\n${lines.join('\n')}`;
+}
+
+export function buildShoppingListWhatsAppUrl(
+  items: ShoppingItem[],
+  shopName: string,
+  lang: Language,
+): string {
+  const text = buildShoppingListText(items, shopName, lang);
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }

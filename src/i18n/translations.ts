@@ -1,4 +1,4 @@
-import type { Language } from '../types';
+import type { CashCategory, Language } from '../types';
 
 export interface TranslationDict {
   appName: string;
@@ -20,6 +20,13 @@ export interface TranslationDict {
   back: string;
   retry: string;
 
+  // Bottom Navigation
+  navAriaLabel: string;
+  navDebts: string;
+  navCashbox: string;
+  navProcurement: string;
+  navReports: string;
+
   // Onboarding
   onboardingTitle: string;
   onboardingSubtitle: string;
@@ -32,7 +39,7 @@ export interface TranslationDict {
   onboardingTelegramDetected: (label: string) => string;
   onboardingDemoNote: string;
 
-  // Dashboard
+  // Dashboard / Debts
   kpiTotalDebtLabel: string;
   kpiActiveDebtors: (count: number) => string;
   kpiTotalCustomers: (count: number) => string;
@@ -41,7 +48,11 @@ export interface TranslationDict {
   searchClear: string;
   filterAll: string;
   filterDebt: string;
+  filterOverdue: string;
   filterPaid: string;
+  overdueHintBadge: string;
+  limitExceededBadge: string;
+  creditLimitLabel: (amount: string) => string;
   addCustomerFab: string;
   emptyCustomersTitle: string;
   emptyCustomersHint: string;
@@ -112,6 +123,10 @@ export interface TranslationDict {
   customerPhoneError: string;
   customerNotesLabel: string;
   customerNotesPlaceholder: string;
+  customerCreditLimitLabel: string;
+  customerCreditLimitPlaceholder: string;
+  customerCreditLimitHint: string;
+  customerCreditLimitError: string;
   customerInitialDebtLabel: string;
   customerInitialDebtPlaceholder: string;
   customerInitialDebtHint: string;
@@ -119,6 +134,111 @@ export interface TranslationDict {
   customerInitialDebtComment: string;
   customerCreatedToast: string;
   customerUpdatedToast: string;
+
+  // Cashbox (v2)
+  cashTitle: string;
+  cashPeriodToday: string;
+  cashPeriodWeek: string;
+  cashPeriodMonth: string;
+  cashIncomeLabel: string;
+  cashExpenseLabel: string;
+  cashProfitLabel: string;
+  cashMethodCash: string;
+  cashMethodQr: string;
+  cashMethodQrFull: string;
+  cashMethodLabel: string;
+  cashBreakdownLabel: string;
+  btnAddIncome: string;
+  btnAddExpense: string;
+  cashModalIncomeTitle: string;
+  cashModalExpenseTitle: string;
+  cashCategoryLabel: string;
+  cashCategories: Record<CashCategory, string>;
+  cashCommentPlaceholder: string;
+  cashEntriesTitle: string;
+  cashEmptyTitle: string;
+  cashEmptyHint: string;
+  cashSavedIncome: (amount: string) => string;
+  cashSavedExpense: (amount: string) => string;
+  cashDeleteTitle: string;
+  cashDeleteBody: (amount: string) => string;
+  cashDeletedToast: string;
+
+  // Procurement: Shopping List & Suppliers (v2)
+  procurementTitle: string;
+  procurementTabShopping: string;
+  procurementTabSuppliers: string;
+  shoppingItemPlaceholder: string;
+  shoppingQtyPlaceholder: string;
+  shoppingAddAria: string;
+  shoppingSendWhatsApp: string;
+  shoppingClearBought: string;
+  shoppingEmptyTitle: string;
+  shoppingEmptyHint: string;
+  shoppingToBuyCount: (count: number) => string;
+  shoppingBoughtCount: (count: number) => string;
+  shoppingAddedToast: string;
+  shoppingClearedToast: string;
+  shoppingNothingToSend: string;
+  shoppingWhatsAppHeader: (shopName: string) => string;
+  shoppingDeleteItemAria: string;
+
+  suppliersOwedTotalLabel: string;
+  suppliersCountLabel: (count: number) => string;
+  suppliersWithDebtCount: (count: number) => string;
+  addSupplierFab: string;
+  suppliersEmptyTitle: string;
+  suppliersEmptyHint: string;
+  supplierOwedShort: string;
+  supplierSettledBadge: string;
+  supplierCurrentDebt: string;
+  supplierSettledHint: string;
+  supplierBtnGoods: string;
+  supplierBtnPaid: string;
+  supplierModalGoodsTitle: string;
+  supplierModalPaidTitle: string;
+  supplierGoodsChips: string[];
+  supplierPaidChips: string[];
+  supplierTxGoodsLabel: string;
+  supplierTxPaidLabel: string;
+  supplierSavedGoods: (amount: string) => string;
+  supplierSavedPaid: (amount: string) => string;
+  supplierTxDeleteTitle: string;
+  supplierTxDeleteBody: (amount: string) => string;
+  supplierTxDeletedToast: string;
+  addSupplierTitle: string;
+  editSupplierTitle: string;
+  supplierNameLabel: string;
+  supplierNamePlaceholder: string;
+  supplierNameError: string;
+  supplierNotesPlaceholder: string;
+  supplierInitialDebtLabel: string;
+  supplierInitialDebtComment: string;
+  supplierCreatedToast: string;
+  supplierUpdatedToast: string;
+  supplierDeleteBtn: string;
+  supplierDeleteTitle: string;
+  supplierDeleteBody: (name: string) => string;
+  supplierDeletedToast: string;
+  supplierNotFound: string;
+  backToSuppliers: string;
+
+  // Reports (v2)
+  reportsTitle: string;
+  reportsPeriod7: string;
+  reportsPeriod30: string;
+  reportsBusinessBalance: string;
+  reportsNetProfit: string;
+  reportsCustomersOweUs: string;
+  reportsWeOweSuppliers: string;
+  reportsNetDebtPosition: string;
+  reportsChartTitle: string;
+  reportsChartSubtitle: string;
+  reportsChartNoData: string;
+  reportsTopDebtorsTitle: string;
+  reportsTopDebtorsEmpty: string;
+  reportsExportBtn: string;
+  reportsExportDone: string;
 
   // Settings
   settingsTitle: string;
@@ -143,10 +263,11 @@ export interface TranslationDict {
   settingsResetDemoBody: string;
   settingsResetDemoDone: string;
 
-  // Relative dates
+  // Relative dates & weekdays
   today: string;
   yesterday: string;
   monthsShort: string[];
+  weekdaysShort: string[];
 
   // Reminders
   reminderDebtTemplate: (name: string, shop: string, amount: string) => string;
@@ -157,12 +278,28 @@ export interface TranslationDict {
     name: string;
     phone: string;
     balance: string;
+    creditLimit: string;
     status: string;
     notes: string;
     updatedAt: string;
     statusDebt: string;
     statusPaid: string;
     statusCredit: string;
+  };
+  reportCsv: {
+    summarySection: string;
+    metricCol: string;
+    valueCol: string;
+    periodDays: (days: number) => string;
+    cashSection: string;
+    dateCol: string;
+    typeCol: string;
+    methodCol: string;
+    categoryCol: string;
+    amountCol: string;
+    commentCol: string;
+    customersSection: string;
+    suppliersSection: string;
   };
 
   // Errors
@@ -173,7 +310,7 @@ export interface TranslationDict {
 export const translations: Record<Language, TranslationDict> = {
   tg: {
     appName: 'Дафтарча',
-    appTagline: 'Китоби рақамии қарз барои мағозаи шумо',
+    appTagline: 'Ёрдамчии рақамӣ барои мағозаи шумо',
     currencyShort: 'с.',
     currencyFull: 'сомонӣ',
     langLabelTg: 'Тоҷикӣ',
@@ -191,8 +328,14 @@ export const translations: Record<Language, TranslationDict> = {
     back: 'Бозгашт',
     retry: 'Дубора кӯшиш кардан',
 
+    navAriaLabel: 'Бахшҳои асосӣ',
+    navDebts: 'Қарзҳо',
+    navCashbox: 'Хазина',
+    navProcurement: 'Харид',
+    navReports: 'Ҳисобот',
+
     onboardingTitle: 'Хуш омадед ба Дафтарча',
-    onboardingSubtitle: 'Ҳисоби қарзи мизоҷонро осон, тез ва бе хато дар телефон нигоҳ доред.',
+    onboardingSubtitle: 'Қарзҳо, хазина, харид ва ҳисоботи мағозаро осон ва бе хато дар телефон нигоҳ доред.',
     onboardingLangLabel: 'Забонро интихоб кунед',
     onboardingShopLabel: 'Номи мағоза',
     onboardingShopPlaceholder: 'Масалан: Мағозаи Баракат',
@@ -200,17 +343,21 @@ export const translations: Record<Language, TranslationDict> = {
     onboardingShopExamples: ['Мағозаи Баракат', 'Мағозаи Файз', 'Дӯкони Ҳамсоя'],
     onboardingStartBtn: 'Оғози кор',
     onboardingTelegramDetected: (label) => `Telegram пайваст шуд: ${label}`,
-    onboardingDemoNote: 'Дар реҷаи Demo 5 мизоҷи намунавӣ барои санҷиш илова карда мешаванд.',
+    onboardingDemoNote: 'Дар реҷаи Demo маълумоти намунавӣ барои 7 рӯзи охир (мизоҷон, хазина, таъминкунандагон) илова мешаванд.',
 
     kpiTotalDebtLabel: 'Ҳамагӣ дар қарз',
-    kpiActiveDebtors: (count) => `Қарздорони фаъол: ${count}`,
+    kpiActiveDebtors: (count) => `Қарздорон: ${count}`,
     kpiTotalCustomers: (count) => `Мизоҷон: ${count}`,
     searchLabel: 'Ҷустуҷӯи мизоҷ',
     searchPlaceholder: 'Ном ё рақами телефон...',
     searchClear: 'Тоза кардани ҷустуҷӯ',
     filterAll: 'Ҳама',
     filterDebt: 'Қарздор',
+    filterOverdue: 'Дермонда',
     filterPaid: 'Пардохтшуда',
+    overdueHintBadge: '>14 рӯз',
+    limitExceededBadge: 'Аз меъёр зиёд',
+    creditLimitLabel: (amount) => `Меъёр: ${amount}`,
     addCustomerFab: 'Илова кардани мизоҷ',
     emptyCustomersTitle: 'Ҳанӯз мизоҷе нест',
     emptyCustomersHint: 'Барои сабти аввалин мизоҷ тугмаи поёнро пахш кунед.',
@@ -278,6 +425,10 @@ export const translations: Record<Language, TranslationDict> = {
     customerPhoneError: 'Рақамро дуруст ворид кунед (масалан: +992 90 123 45 67)',
     customerNotesLabel: 'Эзоҳ / Суроға (ихтиёрӣ)',
     customerNotesPlaceholder: 'Масалан: Хонаи 14, подъезди 2',
+    customerCreditLimitLabel: 'Меъёри қарз / Лимит (ихтиёрӣ)',
+    customerCreditLimitPlaceholder: 'Масалан: 500',
+    customerCreditLimitHint: 'Агар қарз аз ин меъёр зиёд шавад, огоҳӣ нишон дода мешавад',
+    customerCreditLimitError: 'Меъёр бояд аз 0 зиёд бошад',
     customerInitialDebtLabel: 'Қарзи ибтидоӣ (ихтиёрӣ)',
     customerInitialDebtPlaceholder: '0',
     customerInitialDebtHint: 'Агар мизоҷ аллакай қарз дошта бошад',
@@ -286,9 +437,124 @@ export const translations: Record<Language, TranslationDict> = {
     customerCreatedToast: 'Мизоҷ илова шуд',
     customerUpdatedToast: 'Маълумот нав шуд',
 
+    // Cashbox
+    cashTitle: 'Хазина',
+    cashPeriodToday: 'Имрӯз',
+    cashPeriodWeek: 'Ҳафта',
+    cashPeriodMonth: 'Моҳ',
+    cashIncomeLabel: 'Даромад',
+    cashExpenseLabel: 'Хароҷот',
+    cashProfitLabel: 'Фоида',
+    cashMethodCash: 'Нақд',
+    cashMethodQr: 'Корт/QR',
+    cashMethodQrFull: 'QR (Alif/DC)',
+    cashMethodLabel: 'Усули пардохт',
+    cashBreakdownLabel: 'Тақсимоти даромад',
+    btnAddIncome: 'Даромад',
+    btnAddExpense: 'Хароҷот',
+    cashModalIncomeTitle: 'Сабти даромад',
+    cashModalExpenseTitle: 'Сабти хароҷот',
+    cashCategoryLabel: 'Категория',
+    cashCategories: {
+      sales: 'Савдо',
+      debt_return: 'Бозгашти қарз',
+      wholesale: 'Хариди мол',
+      rent: 'Иҷора',
+      utilities: 'Барқ / Об',
+      salary: 'Маош',
+      personal: 'Шахсӣ',
+      other: 'Дигар',
+    },
+    cashCommentPlaceholder: 'Масалан: савдои субҳ ё хариди орд...',
+    cashEntriesTitle: 'Амалиётҳои хазина',
+    cashEmptyTitle: 'Дар ин давра сабте нест',
+    cashEmptyHint: 'Даромад ё хароҷотро бо тугмаҳои боло сабт кунед.',
+    cashSavedIncome: (amount) => `Даромад сабт шуд: +${amount}`,
+    cashSavedExpense: (amount) => `Хароҷот сабт шуд: −${amount}`,
+    cashDeleteTitle: 'Ин сабти хазина нест шавад?',
+    cashDeleteBody: (amount) => `Амалиёт ба маблағи ${amount} аз хазина нест карда мешавад.`,
+    cashDeletedToast: 'Сабт аз хазина нест шуд',
+
+    // Procurement
+    procurementTitle: 'Харид ва таъминкунандагон',
+    procurementTabShopping: 'Рӯйхати харид',
+    procurementTabSuppliers: 'Таъминкунандагон',
+    shoppingItemPlaceholder: 'Номи мол (масалан: Орд 50кг)...',
+    shoppingQtyPlaceholder: 'Миқдор (3 халта)',
+    shoppingAddAria: 'Илова ба рӯйхат',
+    shoppingSendWhatsApp: 'Ирсоли рӯйхат ба WhatsApp',
+    shoppingClearBought: 'Тоза кардани харидашудаҳо',
+    shoppingEmptyTitle: 'Рӯйхати харид холӣ аст',
+    shoppingEmptyHint: 'Молҳоеро, ки аз бозори яклухт харидан лозим аст, нависед.',
+    shoppingToBuyCount: (count) => `Харидан лозим: ${count}`,
+    shoppingBoughtCount: (count) => `Харида шуд: ${count}`,
+    shoppingAddedToast: 'Ба рӯйхати харид илова шуд',
+    shoppingClearedToast: 'Харидашудаҳо тоза шуданд',
+    shoppingNothingToSend: 'Ҳамаи молҳо аллакай харида шудаанд',
+    shoppingWhatsAppHeader: (shopName) => `Рӯйхати харид барои «${shopName}»:`,
+    shoppingDeleteItemAria: 'Нест кардан аз рӯйхат',
+
+    suppliersOwedTotalLabel: 'Қарзи мо ба таъминкунандагон',
+    suppliersCountLabel: (count) => `Таъминкунандагон: ${count}`,
+    suppliersWithDebtCount: (count) => `Бо қарз: ${count}`,
+    addSupplierFab: 'Таъминкунандаи нав',
+    suppliersEmptyTitle: 'Ҳанӯз таъминкунанда нест',
+    suppliersEmptyHint: 'Яклухтфурӯшон ва молрасонҳоро барои назорати қарзи мағоза илова кунед.',
+    supplierOwedShort: 'қарзи мо',
+    supplierSettledBadge: 'Ҳисоб баробар',
+    supplierCurrentDebt: 'Қарзи мо ба таъминкунанда',
+    supplierSettledHint: 'Ҳисоб бо таъминкунанда баробар аст',
+    supplierBtnGoods: 'Мол гирифтам',
+    supplierBtnPaid: 'Пардохтам',
+    supplierModalGoodsTitle: 'Қабули мол ба қарз',
+    supplierModalPaidTitle: 'Пардохт ба таъминкунанда',
+    supplierGoodsChips: ['Орд ва ғалла', 'Равған', 'Нӯшокиҳо', 'Ширинӣ', 'Маҳсулоти ширӣ', 'Бор'],
+    supplierPaidChips: ['Нақд', 'QR / Интиқол', 'Қисман', 'Пурра'],
+    supplierTxGoodsLabel: 'Мол гирифтам',
+    supplierTxPaidLabel: 'Пардохтам',
+    supplierSavedGoods: (amount) => `Қабули мол сабт шуд: +${amount}`,
+    supplierSavedPaid: (amount) => `Пардохт сабт шуд: −${amount}`,
+    supplierTxDeleteTitle: 'Ин амалиёт нест карда шавад?',
+    supplierTxDeleteBody: (amount) => `Сабт ба маблағи ${amount} нест шуда, қарзи таъминкунанда аз нав ҳисоб мешавад.`,
+    supplierTxDeletedToast: 'Сабт нест карда шуд',
+    addSupplierTitle: 'Таъминкунандаи нав',
+    editSupplierTitle: 'Тағйири таъминкунанда',
+    supplierNameLabel: 'Ном ё ширкат',
+    supplierNamePlaceholder: 'Масалан: Анбори Орд (Бозори Корвон)',
+    supplierNameError: 'Номи таъминкунандаро нависед',
+    supplierNotesPlaceholder: 'Масалан: Молрасони равған ва шакар',
+    supplierInitialDebtLabel: 'Қарзи ибтидоӣ (ихтиёрӣ)',
+    supplierInitialDebtComment: 'Қарзи ибтидоӣ ба таъминкунанда',
+    supplierCreatedToast: 'Таъминкунанда илова шуд',
+    supplierUpdatedToast: 'Маълумот нав шуд',
+    supplierDeleteBtn: 'Нест кардани таъминкунанда',
+    supplierDeleteTitle: 'Таъминкунанда нест шавад?',
+    supplierDeleteBody: (name) => `${name} ва тамоми таърихи ҳисоббаробаркуниҳо нест мешаванд.`,
+    supplierDeletedToast: 'Таъминкунанда нест шуд',
+    supplierNotFound: 'Таъминкунанда ёфт нашуд',
+    backToSuppliers: 'Ба рӯйхати таъминкунандагон',
+
+    // Reports
+    reportsTitle: 'Ҳисоботи молиявӣ',
+    reportsPeriod7: '7 рӯз',
+    reportsPeriod30: '30 рӯз',
+    reportsBusinessBalance: 'Тавозуни тиҷорат',
+    reportsNetProfit: 'Фоидаи соф',
+    reportsCustomersOweUs: 'Мизоҷон қарздоранд',
+    reportsWeOweSuppliers: 'Мо ба таъминкунандагон',
+    reportsNetDebtPosition: 'Фарқияти қарзҳо',
+    reportsChartTitle: 'Даромад ва хароҷот (7 рӯзи охир)',
+    reportsChartSubtitle: 'Муқоисаи рӯзонаи хазина',
+    reportsChartNoData: 'Барои 7 рӯзи охир сабтҳои хазина нестанд',
+    reportsTopDebtorsTitle: 'Топ-5 қарздорони калон',
+    reportsTopDebtorsEmpty: 'Айни ҳол мизоҷони қарздор нестанд',
+    reportsExportBtn: 'Экспорти ҳисоботи пурра (CSV)',
+    reportsExportDone: 'Ҳисоботи пурра боргирӣ шуд',
+
+    // Settings
     settingsTitle: 'Танзимот',
     settingsLanguageSection: 'Забони барнома',
-    settingsLanguageHint: 'Ҳамаи тугмаҳо ва матни ёдовариҳо дарҳол иваз мешаванд.',
+    settingsLanguageHint: 'Ҳамаи тугмаҳо, бахшҳо ва матни ёдовариҳо дарҳол иваз мешаванд.',
     settingsShopSection: 'Мағоза',
     settingsShopNameLabel: 'Номи мағоза',
     settingsShopSaved: 'Номи мағоза нигоҳ дошта шуд',
@@ -305,12 +571,13 @@ export const translations: Record<Language, TranslationDict> = {
     settingsModeSupabaseDesc: 'Маълумот дар пойгоҳи додаҳои бехатари Supabase нигоҳ дошта мешавад.',
     settingsResetDemoBtn: 'Барқарор кардани маълумоти намунавӣ',
     settingsResetDemoTitle: 'Маълумоти намунавӣ барқарор шавад?',
-    settingsResetDemoBody: 'Сабтҳои ҷорӣ дар Demo Mode тоза шуда, 5 мизоҷи намунавӣ дубора бор мешаванд.',
+    settingsResetDemoBody: 'Сабтҳои ҷорӣ дар Demo Mode тоза шуда, маълумоти намунавии v2.0 дубора бор мешаванд.',
     settingsResetDemoDone: 'Маълумоти намунавӣ барқарор шуд',
 
     today: 'Имрӯз',
     yesterday: 'Дирӯз',
     monthsShort: ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'],
+    weekdaysShort: ['Якш', 'Дшб', 'Сшб', 'Чшб', 'Пшб', 'Ҷум', 'Шнб'],
 
     reminderDebtTemplate: (name, shop, amount) =>
       `Ассалому алайкум, ${name}! Аз мағозаи «${shop}» хотиррасон мекунем: бақияи қарзи шумо ${amount} сомонӣ мебошад. Ташаккур!`,
@@ -321,12 +588,28 @@ export const translations: Record<Language, TranslationDict> = {
       name: 'Ном',
       phone: 'Телефон',
       balance: 'Қарз (сомонӣ)',
+      creditLimit: 'Меъёр (сомонӣ)',
       status: 'Ҳолат',
       notes: 'Эзоҳ',
       updatedAt: 'Охирин амалиёт',
       statusDebt: 'Қарздор',
       statusPaid: 'Пардохт шуд',
       statusCredit: 'Пешпардохт',
+    },
+    reportCsv: {
+      summarySection: 'Ҷамъбасти тиҷорат',
+      metricCol: 'Нишондиҳанда',
+      valueCol: 'Маблағ (сомонӣ)',
+      periodDays: (days) => `Давра: ${days} рӯз`,
+      cashSection: 'Амалиётҳои хазина',
+      dateCol: 'Сана',
+      typeCol: 'Навъ',
+      methodCol: 'Пардохт',
+      categoryCol: 'Категория',
+      amountCol: 'Маблағ',
+      commentCol: 'Шарҳ',
+      customersSection: 'Қарзи мизоҷон',
+      suppliersSection: 'Қарз ба таъминкунандагон',
     },
 
     genericError: 'Хатогӣ рӯй дод. Лутфан, дубора санҷед.',
@@ -335,7 +618,7 @@ export const translations: Record<Language, TranslationDict> = {
 
   ru: {
     appName: 'Дафтарча',
-    appTagline: 'Цифровая книга учета долгов для вашего магазина',
+    appTagline: 'Карманный помощник для владельца магазина',
     currencyShort: 'с.',
     currencyFull: 'сомони',
     langLabelTg: 'Тоҷикӣ',
@@ -353,8 +636,14 @@ export const translations: Record<Language, TranslationDict> = {
     back: 'Назад',
     retry: 'Повторить',
 
+    navAriaLabel: 'Основные разделы',
+    navDebts: 'Долги',
+    navCashbox: 'Касса',
+    navProcurement: 'Закупки',
+    navReports: 'Отчет',
+
     onboardingTitle: 'Добро пожаловать в Дафтарчу',
-    onboardingSubtitle: 'Ведите учет долгов клиентов быстро, понятно и без ошибок прямо в телефоне.',
+    onboardingSubtitle: 'Учет долгов, касса, закупки и финансовые отчеты магазина прямо в телефоне.',
     onboardingLangLabel: 'Выберите язык',
     onboardingShopLabel: 'Название магазина',
     onboardingShopPlaceholder: 'Например: Мағозаи Баракат',
@@ -362,7 +651,7 @@ export const translations: Record<Language, TranslationDict> = {
     onboardingShopExamples: ['Мағозаи Баракат', 'Продукты у дома', 'Магазин Файз'],
     onboardingStartBtn: 'Начать работу',
     onboardingTelegramDetected: (label) => `Telegram подключён: ${label}`,
-    onboardingDemoNote: 'В Demo Mode загрузятся 5 реалистичных тестовых клиентов для проверки.',
+    onboardingDemoNote: 'В Demo Mode загрузятся тестовые данные за 7 дней (клиенты, касса, поставщики, список закупок).',
 
     kpiTotalDebtLabel: 'Всего в долгах',
     kpiActiveDebtors: (count) => `Должников: ${count}`,
@@ -372,7 +661,11 @@ export const translations: Record<Language, TranslationDict> = {
     searchClear: 'Очистить поиск',
     filterAll: 'Все',
     filterDebt: 'С долгом',
+    filterOverdue: 'Просроченные',
     filterPaid: 'Оплачено',
+    overdueHintBadge: '>14 дн.',
+    limitExceededBadge: 'Превышен лимит',
+    creditLimitLabel: (amount) => `Лимит: ${amount}`,
     addCustomerFab: 'Добавить клиента',
     emptyCustomersTitle: 'Пока нет клиентов',
     emptyCustomersHint: 'Нажмите кнопку ниже, чтобы добавить первого клиента.',
@@ -440,6 +733,10 @@ export const translations: Record<Language, TranslationDict> = {
     customerPhoneError: 'Введите корректный номер (например: +992 90 123 45 67)',
     customerNotesLabel: 'Заметка / Адрес (необязательно)',
     customerNotesPlaceholder: 'Например: Дом 14, подъезд 2',
+    customerCreditLimitLabel: 'Лимит долга (необязательно)',
+    customerCreditLimitPlaceholder: 'Например: 500',
+    customerCreditLimitHint: 'При превышении лимита появится предупреждение',
+    customerCreditLimitError: 'Лимит должен быть больше 0',
     customerInitialDebtLabel: 'Начальный долг (необязательно)',
     customerInitialDebtPlaceholder: '0',
     customerInitialDebtHint: 'Если у клиента уже есть текущий долг',
@@ -448,9 +745,124 @@ export const translations: Record<Language, TranslationDict> = {
     customerCreatedToast: 'Клиент добавлен',
     customerUpdatedToast: 'Данные обновлены',
 
+    // Cashbox
+    cashTitle: 'Касса',
+    cashPeriodToday: 'Сегодня',
+    cashPeriodWeek: 'Неделя',
+    cashPeriodMonth: 'Месяц',
+    cashIncomeLabel: 'Приход',
+    cashExpenseLabel: 'Расход',
+    cashProfitLabel: 'Прибыль',
+    cashMethodCash: 'Наличные',
+    cashMethodQr: 'QR / Карта',
+    cashMethodQrFull: 'QR (Alif/DC)',
+    cashMethodLabel: 'Способ оплаты',
+    cashBreakdownLabel: 'Разбивка прихода',
+    btnAddIncome: 'Приход',
+    btnAddExpense: 'Расход',
+    cashModalIncomeTitle: 'Записать приход',
+    cashModalExpenseTitle: 'Записать расход',
+    cashCategoryLabel: 'Категория',
+    cashCategories: {
+      sales: 'Выручка',
+      debt_return: 'Возврат долга',
+      wholesale: 'Закуп товара',
+      rent: 'Аренда',
+      utilities: 'Свет / Вода',
+      salary: 'Зарплата',
+      personal: 'Личное',
+      other: 'Прочее',
+    },
+    cashCommentPlaceholder: 'Например: дневная выручка или закуп муки...',
+    cashEntriesTitle: 'Операции кассы',
+    cashEmptyTitle: 'За этот период записей нет',
+    cashEmptyHint: 'Добавьте приход или расход с помощью кнопок выше.',
+    cashSavedIncome: (amount) => `Приход записан: +${amount}`,
+    cashSavedExpense: (amount) => `Расход записан: −${amount}`,
+    cashDeleteTitle: 'Удалить запись кассы?',
+    cashDeleteBody: (amount) => `Операция на сумму ${amount} будет удалена из кассы.`,
+    cashDeletedToast: 'Запись кассы удалена',
+
+    // Procurement
+    procurementTitle: 'Закупки и поставщики',
+    procurementTabShopping: 'Список на базар',
+    procurementTabSuppliers: 'Поставщики',
+    shoppingItemPlaceholder: 'Что купить (напр. Мука 50кг)...',
+    shoppingQtyPlaceholder: 'Кол-во (3 мешка)',
+    shoppingAddAria: 'Добавить в список',
+    shoppingSendWhatsApp: 'Отправить список в WhatsApp',
+    shoppingClearBought: 'Очистить купленные',
+    shoppingEmptyTitle: 'Список закупок пуст',
+    shoppingEmptyHint: 'Добавляйте товары, которые нужно докупить на оптовке.',
+    shoppingToBuyCount: (count) => `Нужно купить: ${count}`,
+    shoppingBoughtCount: (count) => `Куплено: ${count}`,
+    shoppingAddedToast: 'Добавлено в список закупок',
+    shoppingClearedToast: 'Купленные позиции очищены',
+    shoppingNothingToSend: 'Все позиции уже отмечены как купленные',
+    shoppingWhatsAppHeader: (shopName) => `Список закупок для «${shopName}»:`,
+    shoppingDeleteItemAria: 'Удалить из списка',
+
+    suppliersOwedTotalLabel: 'Мы должны поставщикам',
+    suppliersCountLabel: (count) => `Поставщиков: ${count}`,
+    suppliersWithDebtCount: (count) => `С долгом: ${count}`,
+    addSupplierFab: 'Добавить поставщика',
+    suppliersEmptyTitle: 'Поставщиков пока нет',
+    suppliersEmptyHint: 'Добавьте оптовиков, чтобы отслеживать долги магазина за товар.',
+    supplierOwedShort: 'наш долг',
+    supplierSettledBadge: 'Рассчитались',
+    supplierCurrentDebt: 'Наш долг поставщику',
+    supplierSettledHint: 'Долга перед поставщиком нет',
+    supplierBtnGoods: 'Взял товар',
+    supplierBtnPaid: 'Оплатил',
+    supplierModalGoodsTitle: 'Взял товар в долг',
+    supplierModalPaidTitle: 'Оплата поставщику',
+    supplierGoodsChips: ['Мука и крупы', 'Масло', 'Напитки', 'Сладости', 'Молочка', 'Опт'],
+    supplierPaidChips: ['Наличные', 'QR / Перевод', 'Частично', 'Полностью'],
+    supplierTxGoodsLabel: 'Взял товар',
+    supplierTxPaidLabel: 'Оплатил',
+    supplierSavedGoods: (amount) => `Товар записан: +${amount}`,
+    supplierSavedPaid: (amount) => `Оплата записана: −${amount}`,
+    supplierTxDeleteTitle: 'Удалить эту запись?',
+    supplierTxDeleteBody: (amount) => `Операция на сумму ${amount} будет удалена, а долг поставщику пересчитается.`,
+    supplierTxDeletedToast: 'Запись удалена',
+    addSupplierTitle: 'Новый поставщик',
+    editSupplierTitle: 'Редактировать поставщика',
+    supplierNameLabel: 'Имя или база / оптовка',
+    supplierNamePlaceholder: 'Например: Склад Муки (Рынок Корвон)',
+    supplierNameError: 'Введите название поставщика',
+    supplierNotesPlaceholder: 'Например: Поставщик масла и сахара',
+    supplierInitialDebtLabel: 'Начальный долг (необязательно)',
+    supplierInitialDebtComment: 'Начальный долг поставщику',
+    supplierCreatedToast: 'Поставщик добавлен',
+    supplierUpdatedToast: 'Данные обновлены',
+    supplierDeleteBtn: 'Удалить поставщика',
+    supplierDeleteTitle: 'Удалить поставщика?',
+    supplierDeleteBody: (name) => `${name} и вся история расчетов с ним будут удалены.`,
+    supplierDeletedToast: 'Поставщик удалён',
+    supplierNotFound: 'Поставщик не найден',
+    backToSuppliers: 'К списку поставщиков',
+
+    // Reports
+    reportsTitle: 'Финансовый отчет',
+    reportsPeriod7: '7 дней',
+    reportsPeriod30: '30 дней',
+    reportsBusinessBalance: 'Баланс бизнеса',
+    reportsNetProfit: 'Чистая прибыль',
+    reportsCustomersOweUs: 'Нам должны клиенты',
+    reportsWeOweSuppliers: 'Мы должны поставщикам',
+    reportsNetDebtPosition: 'Чистая позиция долгов',
+    reportsChartTitle: 'Приход и расход по дням (7 дней)',
+    reportsChartSubtitle: 'Ежедневная динамика кассы',
+    reportsChartNoData: 'За последние 7 дней операций в кассе нет',
+    reportsTopDebtorsTitle: 'Топ-5 крупных должников',
+    reportsTopDebtorsEmpty: 'Активных должников сейчас нет',
+    reportsExportBtn: 'Экспорт полного отчета (CSV)',
+    reportsExportDone: 'Полный отчет скачан',
+
+    // Settings
     settingsTitle: 'Настройки',
     settingsLanguageSection: 'Язык интерфейса',
-    settingsLanguageHint: 'Все надписи и шаблоны напоминаний переключаются мгновенно.',
+    settingsLanguageHint: 'Все надписи, категории и шаблоны напоминаний переключаются мгновенно.',
     settingsShopSection: 'Магазин',
     settingsShopNameLabel: 'Название магазина',
     settingsShopSaved: 'Название магазина сохранено',
@@ -467,12 +879,13 @@ export const translations: Record<Language, TranslationDict> = {
     settingsModeSupabaseDesc: 'Данные безопасно синхронизируются с базой PostgreSQL в Supabase.',
     settingsResetDemoBtn: 'Сбросить тестовые данные',
     settingsResetDemoTitle: 'Сбросить демо-данные?',
-    settingsResetDemoBody: 'Текущие записи в Demo Mode будут заменены на 5 исходных тестовых клиентов.',
+    settingsResetDemoBody: 'Текущие записи в Demo Mode будут заменены на исходные тестовые данные v2.0.',
     settingsResetDemoDone: 'Тестовые данные восстановлены',
 
     today: 'Сегодня',
     yesterday: 'Вчера',
     monthsShort: ['янв.', 'фев.', 'мар.', 'апр.', 'мая', 'июн.', 'июл.', 'авг.', 'сен.', 'окт.', 'ноя.', 'дек.'],
+    weekdaysShort: ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
 
     reminderDebtTemplate: (name, shop, amount) =>
       `Ассалому алайкум, ${name}! Напоминаем из магазина «${shop}»: ваш текущий баланс составляет ${amount} сомони. Спасибо!`,
@@ -483,12 +896,28 @@ export const translations: Record<Language, TranslationDict> = {
       name: 'Имя',
       phone: 'Телефон',
       balance: 'Долг (сомони)',
+      creditLimit: 'Лимит (сомони)',
       status: 'Статус',
       notes: 'Заметка',
       updatedAt: 'Обновлено',
       statusDebt: 'С долгом',
       statusPaid: 'Оплачено',
       statusCredit: 'Аванс',
+    },
+    reportCsv: {
+      summarySection: 'Финансовая сводка',
+      metricCol: 'Показатель',
+      valueCol: 'Сумма (сомони)',
+      periodDays: (days) => `Период: ${days} дней`,
+      cashSection: 'Операции кассы',
+      dateCol: 'Дата',
+      typeCol: 'Тип',
+      methodCol: 'Оплата',
+      categoryCol: 'Категория',
+      amountCol: 'Сумма',
+      commentCol: 'Комментарий',
+      customersSection: 'Долги покупателей',
+      suppliersSection: 'Долги поставщикам',
     },
 
     genericError: 'Произошла ошибка. Попробуйте ещё раз.',

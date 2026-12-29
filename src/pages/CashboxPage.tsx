@@ -1,0 +1,273 @@
+import { useMemo, useState } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Banknote,
+  QrCode,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ShopHeader } from '../components/ShopHeader';
+import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
+import { triggerHapticImpact } from '../lib/telegram';
+import type { CashEntry, CashEntryType, CashPeriod, Language, Shop } from '../types';
+import { filterCashEntriesByPeriod, summarizeCashEntries } from '../utils/finance';
+
+interface CashboxPageProps {
+  shop: Shop;
+  cashEntries: CashEntry[];
+  language: Language;
+  isSaving: boolean;
+  onOpenAddEntry: (type: CashEntryType) => void;
+  onDeleteEntry: (entryId: string) => Promise<boolean>;
+  onOpenSettings: () => void;
+}
+
+export function CashboxPage({
+  shop,
+  cashEntries,
+  language,
+  isSaving,
+  onOpenAddEntry,
+  onDeleteEntry,
+  onOpenSettings,
+}: CashboxPageProps) {
+  const t = translations[language];
+  const [period, setPeriod] = useState<CashPeriod>('today');
+  const [entryToDelete, setEntryToDelete] = useState<CashEntry | null>(null);
+
+  const filteredEntries = useMemo(
+    () => filterCashEntriesByPeriod(cashEntries, period),
+    [cashEntries, period],
+  );
+
+  const summary = useMemo(() => summarizeCashEntries(filteredEntries), [filteredEntries]);
+
+  const periods: Array<{ id: CashPeriod; label: string }> = [
+    { id: 'today', label: t.cashPeriodToday },
+    { id: 'week', label: t.cashPeriodWeek },
+    { id: 'month', label: t.cashPeriodMonth },
+  ];
+
+  return (
+    <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-24 safe-top">
+      <ShopHeader
+        shop={shop}
+        language={language}
+        subtitle={t.cashTitle}
+        onOpenSettings={onOpenSettings}
+      />
+
+      {/* Period Toggle */}
+      <div
+        role="tablist"
+        aria-label={t.cashTitle}
+        className="mb-4 grid grid-cols-3 gap-1 rounded-2xl bg-[var(--surface-subtle)] p-1"
+      >
+        {periods.map((p) => {
+          const active = period === p.id;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                if (!active) {
+                  triggerHapticImpact('light');
+                  setPeriod(p.id);
+                }
+              }}
+              className={`min-h-11 rounded-xl px-2 text-xs font-bold transition-all active:scale-[0.98] sm:text-sm ${
+                active
+                  ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm ring-1 ring-[var(--border)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              {p.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 3 Compact KPI Cards */}
+      <section className="mb-3 grid grid-cols-3 gap-2">
+        <div className="app-card rounded-2xl p-2.5 sm:p-3">
+          <p className="text-[11px] font-semibold text-[var(--text-muted)]">{t.cashIncomeLabel}</p>
+          <p className="mt-1 whitespace-nowrap text-[14px] font-extrabold text-[var(--success-ink)] tabular-nums sm:text-lg">
+            +{formatSomoni(summary.income, language)}
+          </p>
+        </div>
+
+        <div className="app-card rounded-2xl p-2.5 sm:p-3">
+          <p className="text-[11px] font-semibold text-[var(--text-muted)]">{t.cashExpenseLabel}</p>
+          <p className="mt-1 whitespace-nowrap text-[14px] font-extrabold text-[var(--danger-ink)] tabular-nums sm:text-lg">
+            −{formatSomoni(summary.expense, language)}
+          </p>
+        </div>
+
+        <div className="app-card rounded-2xl p-2.5 sm:p-3">
+          <p className="text-[11px] font-semibold text-[var(--text-muted)]">{t.cashProfitLabel}</p>
+          <p
+            className={`mt-1 whitespace-nowrap text-[14px] font-extrabold tabular-nums sm:text-lg ${
+              summary.profit >= 0 ? 'text-[var(--accent)]' : 'text-[var(--danger-ink)]'
+            }`}
+          >
+            {formatSomoni(summary.profit, language, summary.profit < 0)}
+          </p>
+        </div>
+      </section>
+
+      {/* Cash vs QR Breakdown Strip */}
+      <div className="app-card mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-xs">
+        <span className="font-semibold text-[var(--text-muted)]">{t.cashBreakdownLabel}:</span>
+        <div className="flex flex-wrap items-center gap-3 tabular-nums">
+          <span className="inline-flex items-center gap-1 font-bold text-[var(--text)]">
+            <Banknote className="h-3.5 w-3.5 text-[var(--success-ink)]" aria-hidden="true" />
+            {t.cashMethodCash}: {formatSomoni(summary.cashIncome, language)}
+          </span>
+          <span className="inline-flex items-center gap-1 font-bold text-[var(--text)]">
+            <QrCode className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+            {t.cashMethodQr}: {formatSomoni(summary.qrIncome, language)}
+          </span>
+        </div>
+      </div>
+
+      {/* Action Buttons: + Income / - Expense */}
+      <div className="mb-5 grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            triggerHapticImpact('medium');
+            onOpenAddEntry('income');
+          }}
+          className="inline-flex min-h-[56px] items-center justify-center gap-1.5 rounded-2xl bg-[var(--success)] px-3 text-base font-extrabold text-white shadow-sm transition-all hover:bg-[var(--success-hover)] active:scale-[0.97]"
+        >
+          <ArrowDownLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>+ {t.btnAddIncome}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            triggerHapticImpact('medium');
+            onOpenAddEntry('expense');
+          }}
+          className="inline-flex min-h-[56px] items-center justify-center gap-1.5 rounded-2xl bg-[var(--danger)] px-3 text-base font-extrabold text-white shadow-sm transition-all hover:bg-[var(--danger-hover)] active:scale-[0.97]"
+        >
+          <ArrowUpRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>− {t.btnAddExpense}</span>
+        </button>
+      </div>
+
+      {/* Cash Entries Feed */}
+      <main className="flex flex-1 flex-col gap-2.5">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-sm font-bold text-[var(--text)]">{t.cashEntriesTitle}</h2>
+          <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
+            {t.historyCount(filteredEntries.length)}
+          </span>
+        </div>
+
+        {filteredEntries.length === 0 ? (
+          <div className="app-card flex flex-col items-center justify-center rounded-3xl px-6 py-10 text-center">
+            <div className="mb-3 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--surface-subtle)] text-[var(--text-muted)]">
+              <Wallet className="h-7 w-7" aria-hidden="true" />
+            </div>
+            <p className="text-sm font-bold text-[var(--text)]">{t.cashEmptyTitle}</p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">{t.cashEmptyHint}</p>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {filteredEntries.map((entry) => {
+              const isIncome = entry.type === 'income';
+              const categoryLabel = t.cashCategories[entry.category] ?? entry.category;
+              return (
+                <li
+                  key={entry.id}
+                  className="app-card flex items-center gap-3 rounded-2xl p-3.5"
+                >
+                  <div
+                    aria-hidden="true"
+                    className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                      isIncome
+                        ? 'bg-[var(--success-soft)] text-[var(--success-ink)]'
+                        : 'bg-[var(--danger-soft)] text-[var(--danger-ink)]'
+                    }`}
+                  >
+                    {isIncome ? (
+                      <ArrowDownLeft className="h-5 w-5" />
+                    ) : (
+                      <ArrowUpRight className="h-5 w-5" />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-bold text-[var(--text)]">{categoryLabel}</span>
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                        {entry.payment_method === 'qr_card' ? (
+                          <QrCode className="h-2.5 w-2.5" aria-hidden="true" />
+                        ) : (
+                          <Banknote className="h-2.5 w-2.5" aria-hidden="true" />
+                        )}
+                        {entry.payment_method === 'qr_card' ? t.cashMethodQr : t.cashMethodCash}
+                      </span>
+                    </div>
+                    {entry.comment && (
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">{entry.comment}</p>
+                    )}
+                    <p className="mt-0.5 text-[11px] text-[var(--text-muted)]/80">
+                      {formatDateTime(entry.created_at, language)}
+                    </p>
+                  </div>
+
+                  <div
+                    className={`shrink-0 text-base font-extrabold tabular-nums ${
+                      isIncome ? 'text-[var(--success-ink)]' : 'text-[var(--danger-ink)]'
+                    }`}
+                  >
+                    {isIncome ? '+' : '−'}
+                    {formatSomoni(entry.amount, language)}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHapticImpact('light');
+                      setEntryToDelete(entry);
+                    }}
+                    aria-label={t.txDeleteAria}
+                    className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] active:scale-95"
+                  >
+                    <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </main>
+
+      <ConfirmDialog
+        open={Boolean(entryToDelete)}
+        title={t.cashDeleteTitle}
+        body={
+          entryToDelete ? t.cashDeleteBody(formatSomoni(entryToDelete.amount, language)) : ''
+        }
+        confirmLabel={t.delete}
+        cancelLabel={t.cancel}
+        closeLabel={t.close}
+        isBusy={isSaving}
+        onCancel={() => setEntryToDelete(null)}
+        onConfirm={() => {
+          if (!entryToDelete) return;
+          void onDeleteEntry(entryToDelete.id).then((ok) => {
+            if (ok) setEntryToDelete(null);
+          });
+        }}
+      />
+    </div>
+  );
+}

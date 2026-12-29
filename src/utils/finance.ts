@@ -1,0 +1,146 @@
+import { translations } from '../i18n/translations';
+import type { CashEntry, CashPeriod, Customer, Language } from '../types';
+
+const MS_PER_DAY = 86_400_000;
+export const OVERDUE_DAYS = 14;
+
+export function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+export function isOverCreditLimit(customer: Customer): boolean {
+  return (
+    customer.credit_limit !== null &&
+    customer.credit_limit > 0 &&
+    customer.balance > customer.credit_limit
+  );
+}
+
+/**
+ * Returns true if customer owes money (balance > 0) and has had no payment
+ * in more than 14 days (or never paid and oldest debt / creation was >14 days ago).
+ */
+export function isCustomerOverdue(customer: Customer, nowMs = Date.now()): boolean {
+  if (customer.balance <= 0) return false;
+
+  const refIso = customer.last_payment_at ?? customer.oldest_debt_at ?? customer.created_at;
+  const refTime = Date.parse(refIso);
+  if (Number.isNaN(refTime)) return false;
+
+  return nowMs - refTime > OVERDUE_DAYS * MS_PER_DAY;
+}
+
+export function filterCashEntriesByPeriod(entries: CashEntry[], period: CashPeriod): CashEntry[] {
+  const now = new Date();
+  let cutoffMs: number;
+
+  if (period === 'today') {
+    cutoffMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  } else if (period === 'week') {
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    cutoffMs = startOfToday - 6 * MS_PER_DAY;
+  } else {
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    cutoffMs = startOfToday - 29 * MS_PER_DAY;
+  }
+
+  return entries.filter((entry) => {
+    const ts = Date.parse(entry.created_at);
+    return !Number.isNaN(ts) && ts >= cutoffMs;
+  });
+}
+
+export function filterCashEntriesByDays(entries: CashEntry[], days: number): CashEntry[] {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const cutoffMs = startOfToday - (days - 1) * MS_PER_DAY;
+  return entries.filter((entry) => {
+    const ts = Date.parse(entry.created_at);
+    return !Number.isNaN(ts) && ts >= cutoffMs;
+  });
+}
+
+export interface CashSummary {
+  income: number;
+  expense: number;
+  profit: number;
+  cashIncome: number;
+  qrIncome: number;
+}
+
+export function summarizeCashEntries(entries: CashEntry[]): CashSummary {
+  let income = 0;
+  let expense = 0;
+  let cashIncome = 0;
+  let qrIncome = 0;
+
+  for (const e of entries) {
+    if (e.type === 'income') {
+      income += e.amount;
+      if (e.payment_method === 'qr_card') qrIncome += e.amount;
+      else cashIncome += e.amount;
+    } else {
+      expense += e.amount;
+    }
+  }
+
+  return {
+    income: roundMoney(income),
+    expense: roundMoney(expense),
+    profit: roundMoney(income - expense),
+    cashIncome: roundMoney(cashIncome),
+    qrIncome: roundMoney(qrIncome),
+  };
+}
+
+export interface DailyCashBucket {
+  dateKey: string;
+  weekdayLabel: string;
+  dayNum: string;
+  income: number;
+  expense: number;
+}
+
+export function buildDailyCashSeries(
+  entries: CashEntry[],
+  lang: Language,
+  days = 7,
+): DailyCashBucket[] {
+  const t = translations[lang];
+  const now = new Date();
+  const buckets: DailyCashBucket[] = [];
+  const byKey = new Map<string, DailyCashBucket>();
+
+  for (let offset = days - 1; offset >= 0; offset -= 1) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate(),
+    ).padStart(2, '0')}`;
+    const bucket: DailyCashBucket = {
+      dateKey: key,
+      weekdayLabel: t.weekdaysShort[d.getDay()] ?? '',
+      dayNum: String(d.getDate()),
+      income: 0,
+      expense: 0,
+    };
+    buckets.push(bucket);
+    byKey.set(key, bucket);
+  }
+
+  for (const entry of entries) {
+    const d = new Date(entry.created_at);
+    if (Number.isNaN(d.getTime())) continue;
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate(),
+    ).padStart(2, '0')}`;
+    const bucket = byKey.get(key);
+    if (!bucket) continue;
+    if (entry.type === 'income') {
+      bucket.income = roundMoney(bucket.income + entry.amount);
+    } else {
+      bucket.expense = roundMoney(bucket.expense + entry.amount);
+    }
+  }
+
+  return buckets;
+}

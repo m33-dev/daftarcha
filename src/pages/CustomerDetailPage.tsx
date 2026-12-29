@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDownLeft,
   ArrowLeft,
   ArrowUpRight,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   MessageCircle,
   Pencil,
@@ -16,6 +18,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
 import { openExternalUrl, triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type { Customer, Language, Shop, Transaction, TransactionType } from '../types';
+import { isCustomerOverdue, isOverCreditLimit } from '../utils/finance';
 import {
   buildReminderText,
   buildTelegramShareUrl,
@@ -109,6 +112,8 @@ export function CustomerDetailPage({
 
   const hasDebt = customer.balance > 0;
   const isCredit = customer.balance < 0;
+  const overLimit = isOverCreditLimit(customer);
+  const overdue = isCustomerOverdue(customer);
   const reminderText = buildReminderText({
     customerName: customer.name,
     shopName: shop.name,
@@ -200,12 +205,32 @@ export function CustomerDetailPage({
         >
           {formatSomoni(Math.abs(customer.balance), language)}
         </p>
-        {!hasDebt && (
-          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--success-soft)] px-3 py-1 text-xs font-semibold text-[var(--success-ink)]">
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {isCredit ? t.customerCreditHint : t.customerSettledHint}
-          </p>
-        )}
+
+        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+          {!hasDebt && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--success-soft)] px-3 py-1 text-xs font-semibold text-[var(--success-ink)]">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {isCredit ? t.customerCreditHint : t.customerSettledHint}
+            </span>
+          )}
+          {overLimit && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500/20 to-red-500/20 px-3 py-1 text-xs font-bold text-red-700 dark:text-amber-300">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {t.limitExceededBadge}
+            </span>
+          )}
+          {overdue && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--warning-soft)] px-3 py-1 text-xs font-bold text-[var(--warning-ink)]">
+              <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {t.filterOverdue} ({t.overdueHintBadge})
+            </span>
+          )}
+          {customer.credit_limit !== null && (
+            <span className="inline-flex items-center rounded-full bg-[var(--surface-subtle)] px-3 py-1 text-xs font-semibold text-[var(--text-muted)] tabular-nums">
+              {t.creditLimitLabel(formatSomoni(customer.credit_limit, language))}
+            </span>
+          )}
+        </div>
 
         {/* Two Big Contrast Action Buttons */}
         <div className="mt-5 grid grid-cols-2 gap-2.5">

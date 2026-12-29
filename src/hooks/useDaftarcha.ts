@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatSomoni, translations } from '../i18n/translations';
-import { getTelegramUser, triggerHapticNotification } from '../lib/telegram';
+import { getTelegramUser, triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import * as storage from '../services/storage';
 import type {
+  CashEntry,
+  CreateCashEntryInput,
   CreateCustomerInput,
+  CreateShoppingItemInput,
+  CreateSupplierInput,
   Customer,
   Language,
   Shop,
+  ShoppingItem,
+  Supplier,
+  SupplierTransaction,
+  SupplierTransactionType,
   Transaction,
   TransactionType,
   UpdateCustomerInput,
+  UpdateSupplierInput,
 } from '../types';
 
 const LANG_STORAGE_KEY = 'daftarcha_lang';
@@ -19,7 +28,7 @@ function readInitialLanguage(): Language {
     const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
     if (saved === 'tg' || saved === 'ru') return saved;
   } catch {
-    // ignore storage access errors
+    // ignore
   }
   return 'tg';
 }
@@ -32,10 +41,17 @@ function persistLanguage(lang: Language): void {
   }
 }
 
-function sortCustomersByUpdated(list: Customer[]): Customer[] {
+function sortByUpdatedDesc<T extends { updated_at: string }>(list: T[]): T[] {
   return [...list].sort(
     (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime(),
   );
+}
+
+function sortShoppingItems(items: ShoppingItem[]): ShoppingItem[] {
+  return [...items].sort((a, b) => {
+    if (a.is_bought !== b.is_bought) return a.is_bought ? 1 : -1;
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  });
 }
 
 export function useDaftarcha() {
@@ -44,6 +60,13 @@ export function useDaftarcha() {
   const [transactionsByCustomer, setTransactionsByCustomer] = useState<
     Record<string, Transaction[]>
   >({});
+  const [cashEntries, setCashEntries] = useState<CashEntry[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [transactionsBySupplier, setTransactionsBySupplier] = useState<
+    Record<string, SupplierTransaction[]>
+  >({});
+  const [shoppingList, setShoppingList] = useState<ShoppingItem[]>([]);
+
   const [language, setLanguageState] = useState<Language>(readInitialLanguage);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -76,6 +99,19 @@ export function useDaftarcha() {
     persistLanguage(language);
   }, [language]);
 
+  const loadShopCollections = useCallback(async (shopId: string) => {
+    const [custList, cashList, supList, shopItems] = await Promise.all([
+      storage.getCustomers(shopId),
+      storage.getCashEntries(shopId),
+      storage.getSuppliers(shopId),
+      storage.getShoppingList(shopId),
+    ]);
+    setCustomers(sortByUpdatedDesc(custList));
+    setCashEntries(cashList);
+    setSuppliers(sortByUpdatedDesc(supList));
+    setShoppingList(sortShoppingItems(shopItems));
+  }, []);
+
   const loadInitialData = useCallback(async () => {
     setIsLoading(true);
     setError(null);
@@ -85,19 +121,22 @@ export function useDaftarcha() {
       if (existingShop) {
         setShop(existingShop);
         setLanguageState(existingShop.language);
-        const list = await storage.getCustomers(existingShop.id);
-        setCustomers(sortCustomersByUpdated(list));
+        await loadShopCollections(existingShop.id);
       } else {
         setShop(null);
         setCustomers([]);
+        setCashEntries([]);
+        setSuppliers([]);
+        setShoppingList([]);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : translations[readInitialLanguage()].genericError;
+      const msg =
+        err instanceof Error ? err.message : translations[readInitialLanguage()].genericError;
       setError(msg);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [loadShopCollections]);
 
   useEffect(() => {
     void loadInitialData();
@@ -129,10 +168,10 @@ export function useDaftarcha() {
           language,
           telegramId: tgUser?.id ?? null,
         });
-        const list = await storage.getCustomers(createdShop.id);
         setShop(createdShop);
-        setCustomers(sortCustomersByUpdated(list));
+        await loadShopCollections(createdShop.id);
         setTransactionsByCustomer({});
+        setTransactionsBySupplier({});
         triggerHapticNotification('success');
       } catch (err) {
         const msg = err instanceof Error ? err.message : translations[language].genericError;
@@ -143,7 +182,7 @@ export function useDaftarcha() {
         setIsSaving(false);
       }
     },
-    [language],
+    [language, loadShopCollections],
   );
 
   const updateShopName = useCallback(
@@ -165,6 +204,8 @@ export function useDaftarcha() {
     },
     [shop, language, showToast],
   );
+
+  // --- Customers & Transactions ---
 
   const loadCustomerTransactions = useCallback(
     async (customerId: string) => {
@@ -191,18 +232,11 @@ export function useDaftarcha() {
           input,
           language,
         );
-        setCustomers((prev) => sortCustomersByUpdated([customer, ...prev]));
-        if (initialTransaction) {
-          setTransactionsByCustomer((prev) => ({
-            ...prev,
-            [customer.id]: [initialTransaction],
-          }));
-        } else {
-          setTransactionsByCustomer((prev) => ({
-            ...prev,
-            [customer.id]: [],
-          }));
-        }
+        setCustomers((prev) => sortByUpdatedDesc([customer, ...prev]));
+        setTransactionsByCustomer((prev) => ({
+          ...prev,
+          [customer.id]: initialTransaction ? [initialTransaction] : [],
+        }));
         triggerHapticNotification('success');
         showToast(translations[language].customerCreatedToast);
         return customer;
@@ -225,7 +259,7 @@ export function useDaftarcha() {
       try {
         const updated = await storage.updateCustomer(shop.id, customerId, patch);
         setCustomers((prev) =>
-          sortCustomersByUpdated(prev.map((c) => (c.id === customerId ? updated : c))),
+          sortByUpdatedDesc(prev.map((c) => (c.id === customerId ? updated : c))),
         );
         triggerHapticNotification('success');
         showToast(translations[language].customerUpdatedToast);
@@ -286,7 +320,7 @@ export function useDaftarcha() {
           comment,
         });
         setCustomers((prev) =>
-          sortCustomersByUpdated(prev.map((c) => (c.id === customerId ? customer : c))),
+          sortByUpdatedDesc(prev.map((c) => (c.id === customerId ? customer : c))),
         );
         setTransactionsByCustomer((prev) => ({
           ...prev,
@@ -320,7 +354,7 @@ export function useDaftarcha() {
           transactionId,
         );
         setCustomers((prev) =>
-          sortCustomersByUpdated(prev.map((c) => (c.id === customerId ? updatedCustomer : c))),
+          sortByUpdatedDesc(prev.map((c) => (c.id === customerId ? updatedCustomer : c))),
         );
         setTransactionsByCustomer((prev) => ({
           ...prev,
@@ -341,14 +375,319 @@ export function useDaftarcha() {
     [shop, language, showToast],
   );
 
+  // --- Cashbox ---
+
+  const recordCashEntry = useCallback(
+    async (input: CreateCashEntryInput): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        const created = await storage.addCashEntry(shop.id, input);
+        setCashEntries((prev) => [created, ...prev]);
+        triggerHapticNotification('success');
+        const t = translations[language];
+        const formatted = formatSomoni(input.amount, language);
+        showToast(
+          input.type === 'income' ? t.cashSavedIncome(formatted) : t.cashSavedExpense(formatted),
+        );
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  const removeCashEntry = useCallback(
+    async (entryId: string): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        await storage.deleteCashEntry(shop.id, entryId);
+        setCashEntries((prev) => prev.filter((e) => e.id !== entryId));
+        triggerHapticNotification('warning');
+        showToast(translations[language].cashDeletedToast);
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  // --- Shopping List ---
+
+  const addShoppingItem = useCallback(
+    async (input: CreateShoppingItemInput): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        const created = await storage.addShoppingItem(shop.id, input);
+        setShoppingList((prev) => sortShoppingItems([created, ...prev]));
+        triggerHapticNotification('success');
+        showToast(translations[language].shoppingAddedToast);
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  const toggleShoppingItem = useCallback(
+    async (itemId: string, isBought: boolean): Promise<void> => {
+      if (!shop) return;
+      triggerHapticImpact('light');
+      // Optimistic update for snappy mobile tap feel
+      setShoppingList((prev) =>
+        sortShoppingItems(prev.map((i) => (i.id === itemId ? { ...i, is_bought: isBought } : i))),
+      );
+      try {
+        await storage.toggleShoppingItem(shop.id, itemId, isBought);
+      } catch (err) {
+        // Revert on failure
+        setShoppingList((prev) =>
+          sortShoppingItems(
+            prev.map((i) => (i.id === itemId ? { ...i, is_bought: !isBought } : i)),
+          ),
+        );
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  const removeShoppingItem = useCallback(
+    async (itemId: string): Promise<void> => {
+      if (!shop) return;
+      try {
+        await storage.deleteShoppingItem(shop.id, itemId);
+        setShoppingList((prev) => prev.filter((i) => i.id !== itemId));
+        triggerHapticImpact('light');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  const clearBoughtShopping = useCallback(async (): Promise<void> => {
+    if (!shop) return;
+    setIsSaving(true);
+    try {
+      await storage.clearBoughtShoppingItems(shop.id);
+      setShoppingList((prev) => prev.filter((i) => !i.is_bought));
+      triggerHapticNotification('success');
+      showToast(translations[language].shoppingClearedToast);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : translations[language].genericError;
+      showToast(msg);
+    } finally {
+      setIsSaving(false);
+    }
+  }, [shop, language, showToast]);
+
+  // --- Suppliers & Supplier Transactions ---
+
+  const loadSupplierTransactions = useCallback(
+    async (supplierId: string) => {
+      try {
+        const txs = await storage.getSupplierTransactions(supplierId);
+        setTransactionsBySupplier((prev) => ({
+          ...prev,
+          [supplierId]: txs,
+        }));
+      } catch {
+        showToast(translations[language].genericError);
+      }
+    },
+    [language, showToast],
+  );
+
+  const addSupplier = useCallback(
+    async (input: CreateSupplierInput): Promise<Supplier | null> => {
+      if (!shop) return null;
+      setIsSaving(true);
+      try {
+        const { supplier, initialTransaction } = await storage.createSupplier(
+          shop.id,
+          input,
+          language,
+        );
+        setSuppliers((prev) => sortByUpdatedDesc([supplier, ...prev]));
+        setTransactionsBySupplier((prev) => ({
+          ...prev,
+          [supplier.id]: initialTransaction ? [initialTransaction] : [],
+        }));
+        triggerHapticNotification('success');
+        showToast(translations[language].supplierCreatedToast);
+        return supplier;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return null;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  const editSupplier = useCallback(
+    async (supplierId: string, patch: UpdateSupplierInput): Promise<Supplier | null> => {
+      if (!shop) return null;
+      setIsSaving(true);
+      try {
+        const updated = await storage.updateSupplier(shop.id, supplierId, patch);
+        setSuppliers((prev) =>
+          sortByUpdatedDesc(prev.map((s) => (s.id === supplierId ? updated : s))),
+        );
+        triggerHapticNotification('success');
+        showToast(translations[language].supplierUpdatedToast);
+        return updated;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return null;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  const removeSupplier = useCallback(
+    async (supplierId: string): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        await storage.deleteSupplier(shop.id, supplierId);
+        setSuppliers((prev) => prev.filter((s) => s.id !== supplierId));
+        setTransactionsBySupplier((prev) => {
+          const next = { ...prev };
+          delete next[supplierId];
+          return next;
+        });
+        triggerHapticNotification('success');
+        showToast(translations[language].supplierDeletedToast);
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  const recordSupplierTransaction = useCallback(
+    async (
+      supplierId: string,
+      type: SupplierTransactionType,
+      amount: number,
+      comment: string,
+    ): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        const { transaction, supplier } = await storage.addSupplierTransaction(shop.id, {
+          supplier_id: supplierId,
+          type,
+          amount,
+          comment,
+        });
+        setSuppliers((prev) =>
+          sortByUpdatedDesc(prev.map((s) => (s.id === supplierId ? supplier : s))),
+        );
+        setTransactionsBySupplier((prev) => ({
+          ...prev,
+          [supplierId]: [transaction, ...(prev[supplierId] ?? [])],
+        }));
+        triggerHapticNotification('success');
+        const t = translations[language];
+        const formatted = formatSomoni(amount, language);
+        showToast(
+          type === 'goods_received'
+            ? t.supplierSavedGoods(formatted)
+            : t.supplierSavedPaid(formatted),
+        );
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  const removeSupplierTransaction = useCallback(
+    async (supplierId: string, transactionId: string): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        const updatedSupplier = await storage.deleteSupplierTransaction(
+          shop.id,
+          supplierId,
+          transactionId,
+        );
+        setSuppliers((prev) =>
+          sortByUpdatedDesc(prev.map((s) => (s.id === supplierId ? updatedSupplier : s))),
+        );
+        setTransactionsBySupplier((prev) => ({
+          ...prev,
+          [supplierId]: (prev[supplierId] ?? []).filter((tx) => tx.id !== transactionId),
+        }));
+        triggerHapticNotification('warning');
+        showToast(translations[language].supplierTxDeletedToast);
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  // --- Demo Reset ---
+
   const resetDemo = useCallback(async () => {
     setIsSaving(true);
     try {
       const nextShop = await storage.resetDemoData(shop?.name, language);
-      const list = await storage.getCustomers(nextShop.id);
       setShop(nextShop);
-      setCustomers(sortCustomersByUpdated(list));
+      await loadShopCollections(nextShop.id);
       setTransactionsByCustomer({});
+      setTransactionsBySupplier({});
       triggerHapticNotification('success');
       showToast(translations[language].settingsResetDemoDone);
     } catch (err) {
@@ -357,12 +696,16 @@ export function useDaftarcha() {
     } finally {
       setIsSaving(false);
     }
-  }, [shop?.name, language, showToast]);
+  }, [shop, language, showToast, loadShopCollections]);
 
   return {
     shop,
     customers,
     transactionsByCustomer,
+    cashEntries,
+    suppliers,
+    transactionsBySupplier,
+    shoppingList,
     language,
     isLoading,
     isSaving,
@@ -379,6 +722,18 @@ export function useDaftarcha() {
     removeCustomer,
     recordTransaction,
     removeTransaction,
+    recordCashEntry,
+    removeCashEntry,
+    addShoppingItem,
+    toggleShoppingItem,
+    removeShoppingItem,
+    clearBoughtShopping,
+    loadSupplierTransactions,
+    addSupplier,
+    editSupplier,
+    removeSupplier,
+    recordSupplierTransaction,
+    removeSupplierTransaction,
     resetDemo,
   };
 }

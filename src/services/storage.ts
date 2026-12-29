@@ -1,15 +1,26 @@
-import { IS_DEMO_MODE, supabase } from '../lib/supabase';
 import { translations } from '../i18n/translations';
-import { normalizeTajikPhone } from '../utils/whatsapp';
+import { IS_DEMO_MODE, supabase } from '../lib/supabase';
 import type {
+  CashCategory,
+  CashEntry,
+  CreateCashEntryInput,
   CreateCustomerInput,
+  CreateShoppingItemInput,
+  CreateSupplierInput,
+  CreateSupplierTransactionInput,
   CreateTransactionInput,
   Customer,
   Language,
   Shop,
+  ShoppingItem,
+  Supplier,
+  SupplierTransaction,
   Transaction,
   UpdateCustomerInput,
+  UpdateSupplierInput,
 } from '../types';
+import { roundMoney } from '../utils/finance';
+import { normalizeTajikPhone } from '../utils/whatsapp';
 
 const DEMO_STORAGE_KEY = 'daftarcha_demo_v1';
 
@@ -17,6 +28,11 @@ interface DemoDatabase {
   shop: Shop | null;
   customers: Customer[];
   transactions: Transaction[];
+  cash_entries: CashEntry[];
+  suppliers: Supplier[];
+  supplier_transactions: SupplierTransaction[];
+  shopping_list: ShoppingItem[];
+  v2Seeded?: boolean;
 }
 
 function makeId(): string {
@@ -31,34 +47,10 @@ function hoursAgo(hours: number): string {
 }
 
 function daysAgo(days: number, hourOffset = 0): string {
-  return new Date(Date.now() - days * 86_400_000 + hourOffset * 3_600_000).toISOString();
-}
-
-function roundMoney(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
-function readDemoDb(): DemoDatabase {
-  try {
-    const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
-    if (!raw) return { shop: null, customers: [], transactions: [] };
-    const parsed = JSON.parse(raw) as Partial<DemoDatabase>;
-    return {
-      shop: parsed.shop ?? null,
-      customers: Array.isArray(parsed.customers) ? parsed.customers : [],
-      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
-    };
-  } catch {
-    return { shop: null, customers: [], transactions: [] };
-  }
-}
-
-function writeDemoDb(db: DemoDatabase): void {
-  try {
-    window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(db));
-  } catch {
-    // Storage quota errors shouldn't crash demo UX
-  }
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  d.setHours(Math.max(8, Math.min(21, 13 + hourOffset)), 15, 0, 0);
+  return d.toISOString();
 }
 
 function sortCustomers(customers: Customer[]): Customer[] {
@@ -67,81 +59,433 @@ function sortCustomers(customers: Customer[]): Customer[] {
   );
 }
 
-function sortTransactions(transactions: Transaction[]): Transaction[] {
-  return [...transactions].sort(
+function sortSuppliers(suppliers: Supplier[]): Supplier[] {
+  return [...suppliers].sort(
+    (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime(),
+  );
+}
+
+function sortByCreatedDesc<T extends { created_at: string }>(items: T[]): T[] {
+  return [...items].sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
   );
 }
 
-function recalculateDemoCustomer(db: DemoDatabase, customerId: string): Customer {
-  const customer = db.customers.find((c) => c.id === customerId);
-  if (!customer) {
-    throw new Error('Customer not found');
+function sortShoppingList(items: ShoppingItem[]): ShoppingItem[] {
+  return [...items].sort((a, b) => {
+    if (a.is_bought !== b.is_bought) return a.is_bought ? 1 : -1;
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  });
+}
+
+function attachCustomerPaymentMeta(
+  customers: Customer[],
+  transactions: Array<{ customer_id: string; type: string; created_at: string }>,
+): Customer[] {
+  const lastPaymentMap = new Map<string, string>();
+  const oldestDebtMap = new Map<string, string>();
+
+  for (const tx of transactions) {
+    if (tx.type === 'payment') {
+      const prev = lastPaymentMap.get(tx.customer_id);
+      if (!prev || tx.created_at > prev) {
+        lastPaymentMap.set(tx.customer_id, tx.created_at);
+      }
+    } else if (tx.type === 'debt') {
+      const prev = oldestDebtMap.get(tx.customer_id);
+      if (!prev || tx.created_at < prev) {
+        oldestDebtMap.set(tx.customer_id, tx.created_at);
+      }
+    }
   }
-  const txs = db.transactions.filter((tx) => tx.customer_id === customerId);
-  const balance = txs.reduce(
-    (sum, tx) => (tx.type === 'debt' ? sum + Number(tx.amount) : sum - Number(tx.amount)),
-    0,
-  );
-  customer.balance = roundMoney(balance);
-  customer.updated_at = new Date().toISOString();
-  return { ...customer };
+
+  return customers.map((c) => ({
+    ...c,
+    last_payment_at: lastPaymentMap.get(c.id) ?? null,
+    oldest_debt_at: oldestDebtMap.get(c.id) ?? null,
+  }));
+}
+
+function seedV2Collections(shopId: string): {
+  cash_entries: CashEntry[];
+  suppliers: Supplier[];
+  supplier_transactions: SupplierTransaction[];
+  shopping_list: ShoppingItem[];
+} {
+  const cash_entries: CashEntry[] = [
+    // Today
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'cash',
+      category: 'sales',
+      amount: 1450,
+      comment: 'Савдои субҳ ва нисфирӯзӣ',
+      created_at: hoursAgo(1),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'qr_card',
+      category: 'sales',
+      amount: 680,
+      comment: 'Пардохт тавассути Alif / DC',
+      created_at: hoursAgo(3),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'expense',
+      payment_method: 'cash',
+      category: 'wholesale',
+      amount: 520,
+      comment: 'Хариди нон, шир ва тухм',
+      created_at: hoursAgo(4),
+    },
+    // Day -1
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'cash',
+      category: 'sales',
+      amount: 1620,
+      comment: 'Савдои рӯзона',
+      created_at: daysAgo(1, 3),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'qr_card',
+      category: 'debt_return',
+      amount: 340,
+      comment: 'Бозгашти қарзи мизоҷон',
+      created_at: daysAgo(1, 1),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'expense',
+      payment_method: 'cash',
+      category: 'utilities',
+      amount: 210,
+      comment: 'Барқ ва об',
+      created_at: daysAgo(1, -2),
+    },
+    // Day -2
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'cash',
+      category: 'sales',
+      amount: 1380,
+      comment: 'Савдои рӯз',
+      created_at: daysAgo(2, 4),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'qr_card',
+      category: 'sales',
+      amount: 510,
+      comment: 'QR Alif',
+      created_at: daysAgo(2, 2),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'expense',
+      payment_method: 'cash',
+      category: 'wholesale',
+      amount: 1150,
+      comment: 'Бор аз бозори яклухт',
+      created_at: daysAgo(2, -3),
+    },
+    // Day -3
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'cash',
+      category: 'sales',
+      amount: 1540,
+      comment: 'Савдои рӯзона',
+      created_at: daysAgo(3, 3),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'expense',
+      payment_method: 'cash',
+      category: 'personal',
+      amount: 180,
+      comment: 'Хароҷоти хона',
+      created_at: daysAgo(3, -1),
+    },
+    // Day -4
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'cash',
+      category: 'sales',
+      amount: 1290,
+      comment: 'Савдои нақдӣ',
+      created_at: daysAgo(4, 2),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'qr_card',
+      category: 'sales',
+      amount: 460,
+      comment: 'QR DC',
+      created_at: daysAgo(4, 4),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'expense',
+      payment_method: 'cash',
+      category: 'wholesale',
+      amount: 890,
+      comment: 'Нӯшокиҳо ва ширинӣ',
+      created_at: daysAgo(4, -2),
+    },
+    // Day -5
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'cash',
+      category: 'sales',
+      amount: 1710,
+      comment: 'Савдои рӯзи истироҳат',
+      created_at: daysAgo(5, 3),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'expense',
+      payment_method: 'qr_card',
+      category: 'rent',
+      amount: 1200,
+      comment: 'Қисми иҷораи моҳона',
+      created_at: daysAgo(5, -1),
+    },
+    // Day -6
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'cash',
+      category: 'sales',
+      amount: 1320,
+      comment: 'Савдои рӯз',
+      created_at: daysAgo(6, 2),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'qr_card',
+      category: 'sales',
+      amount: 390,
+      comment: 'Корт / QR',
+      created_at: daysAgo(6, 4),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'expense',
+      payment_method: 'cash',
+      category: 'wholesale',
+      amount: 640,
+      comment: 'Орд ва макарон',
+      created_at: daysAgo(6, -2),
+    },
+  ];
+
+  const sup1: Supplier = {
+    id: makeId(),
+    shop_id: shopId,
+    name: 'Анбори Орд «Корвон»',
+    phone: '992900445566',
+    notes: 'Орд, биринҷ ва макарон · Қатори 4',
+    balance: 1850,
+    created_at: daysAgo(20),
+    updated_at: daysAgo(1, 2),
+  };
+
+  const sup2: Supplier = {
+    id: makeId(),
+    shop_id: shopId,
+    name: 'Саидаҳмад (Равған ва Шакар)',
+    phone: '992917332211',
+    notes: 'Бозори Саховат, анбори 7',
+    balance: 640,
+    created_at: daysAgo(15),
+    updated_at: daysAgo(2, 1),
+  };
+
+  const supplier_transactions: SupplierTransaction[] = [
+    // sup1: 1650 + 1200 - 1000 = 1850
+    {
+      id: makeId(),
+      shop_id: shopId,
+      supplier_id: sup1.id,
+      type: 'goods_received',
+      amount: 1650,
+      comment: 'Орд 50кг (5 халта)',
+      created_at: daysAgo(10),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      supplier_id: sup1.id,
+      type: 'paid',
+      amount: 1000,
+      comment: 'Пардохти нақдӣ',
+      created_at: daysAgo(5),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      supplier_id: sup1.id,
+      type: 'goods_received',
+      amount: 1200,
+      comment: 'Биринҷ ва макарон',
+      created_at: daysAgo(1, 2),
+    },
+    // sup2: 1140 - 500 = 640
+    {
+      id: makeId(),
+      shop_id: shopId,
+      supplier_id: sup2.id,
+      type: 'goods_received',
+      amount: 1140,
+      comment: 'Равғани 5л (3 қуттӣ), шакар',
+      created_at: daysAgo(6),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      supplier_id: sup2.id,
+      type: 'paid',
+      amount: 500,
+      comment: 'Қисман тавассути QR',
+      created_at: daysAgo(2, 1),
+    },
+  ];
+
+  const shopping_list: ShoppingItem[] = [
+    {
+      id: makeId(),
+      shop_id: shopId,
+      item_name: 'Орд 50кг (Осиё)',
+      quantity: '3 халта',
+      is_bought: false,
+      created_at: hoursAgo(1),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      item_name: 'Равғани офтобпараст 5л',
+      quantity: '2 қуттӣ',
+      is_bought: false,
+      created_at: hoursAgo(2),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      item_name: 'Шакар',
+      quantity: '1 халта',
+      is_bought: false,
+      created_at: hoursAgo(5),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      item_name: 'Чойи кабуд №95',
+      quantity: '1 блок',
+      is_bought: true,
+      created_at: daysAgo(1),
+    },
+  ];
+
+  return {
+    cash_entries,
+    suppliers: [sup1, sup2],
+    supplier_transactions,
+    shopping_list,
+  };
 }
 
 function seedDemoData(shop: Shop): DemoDatabase {
-  const c1 = {
+  const c1: Customer = {
     id: makeId(),
     shop_id: shop.id,
     name: 'Фарҳод Раҳимов',
     phone: '992901234567',
     notes: 'Хонаи 14, подъезди 2',
     balance: 485,
-    created_at: daysAgo(9),
+    credit_limit: 500,
+    created_at: daysAgo(12),
     updated_at: hoursAgo(2),
   };
-  const c2 = {
+  const c2: Customer = {
     id: makeId(),
     shop_id: shop.id,
     name: 'Бахтиёр Саидов',
     phone: '992987654321',
     notes: 'Устои мошин, гаражи 3',
     balance: 1420,
-    created_at: daysAgo(12),
+    credit_limit: 1000, // exceeds limit (1420 > 1000) & overdue (>14 days without payment)
+    created_at: daysAgo(24),
     updated_at: hoursAgo(6),
   };
-  const c3 = {
+  const c3: Customer = {
     id: makeId(),
     shop_id: shop.id,
     name: 'Рустам Ҷӯраев',
     phone: '992927774455',
     notes: 'Ронандаи такси',
     balance: 290,
-    created_at: daysAgo(10),
+    credit_limit: 400,
+    created_at: daysAgo(25),
     updated_at: daysAgo(1, -2),
   };
-  const c4 = {
+  const c4: Customer = {
     id: makeId(),
     shop_id: shop.id,
     name: 'Мадина Каримова',
     phone: '992935551122',
     notes: 'Ҳамсояи тарафи мактаб',
     balance: 125,
+    credit_limit: null,
     created_at: daysAgo(7),
     updated_at: daysAgo(2, 1),
   };
-  const c5 = {
+  const c5: Customer = {
     id: makeId(),
     shop_id: shop.id,
     name: 'Зуҳро Мирзоева',
     phone: '992918889900',
     notes: 'Дӯзанда, ошёнаи 1',
     balance: 0,
+    credit_limit: 300,
     created_at: daysAgo(14),
     updated_at: daysAgo(3, 3),
   };
 
   const transactions: Transaction[] = [
-    // Фарҳод Раҳимов: 350 + 235 - 100 = 485
+    // Фарҳод Раҳимов: 350 + 235 - 100 = 485 (payment 2d ago -> NOT overdue)
     {
       id: makeId(),
       shop_id: shop.id,
@@ -169,7 +513,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
       comment: 'Маҳсулоти хӯрокворӣ, чой',
       created_at: hoursAgo(2),
     },
-    // Бахтиёр Саидов: 920 + 500 = 1420
+    // Бахтиёр Саидов: 920 + 500 = 1420 (no payments ever, oldest debt 21d ago -> OVERDUE & OVER LIMIT)
     {
       id: makeId(),
       shop_id: shop.id,
@@ -177,7 +521,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'debt',
       amount: 920,
       comment: 'Маҳсулот барои хона',
-      created_at: daysAgo(8),
+      created_at: daysAgo(21),
     },
     {
       id: makeId(),
@@ -188,7 +532,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
       comment: 'Биринҷ, гӯшт, равған',
       created_at: hoursAgo(6),
     },
-    // Рустам Ҷӯраев: 490 - 200 = 290
+    // Рустам Ҷӯраев: 490 - 200 = 290 (last payment 18d ago -> OVERDUE)
     {
       id: makeId(),
       shop_id: shop.id,
@@ -196,7 +540,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'debt',
       amount: 490,
       comment: 'Маҳсулоти ҳаррӯза',
-      created_at: daysAgo(5),
+      created_at: daysAgo(22),
     },
     {
       id: makeId(),
@@ -205,9 +549,9 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'payment',
       amount: 200,
       comment: 'Нақд баргардонд',
-      created_at: daysAgo(1, -2),
+      created_at: daysAgo(18),
     },
-    // Мадина Каримова: 85 + 40 = 125
+    // Мадина Каримова: 85 + 40 = 125 (recent, NOT overdue)
     {
       id: makeId(),
       shop_id: shop.id,
@@ -247,20 +591,117 @@ function seedDemoData(shop: Shop): DemoDatabase {
     },
   ];
 
+  const v2 = seedV2Collections(shop.id);
+
   return {
     shop,
     customers: [c1, c2, c3, c4, c5],
     transactions,
+    ...v2,
+    v2Seeded: true,
   };
 }
 
+function readDemoDb(): DemoDatabase {
+  const empty: DemoDatabase = {
+    shop: null,
+    customers: [],
+    transactions: [],
+    cash_entries: [],
+    suppliers: [],
+    supplier_transactions: [],
+    shopping_list: [],
+  };
+
+  try {
+    const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<DemoDatabase>;
+    const db: DemoDatabase = {
+      shop: parsed.shop ?? null,
+      customers: Array.isArray(parsed.customers)
+        ? parsed.customers.map((c) => ({
+            ...c,
+            credit_limit: c.credit_limit ?? null,
+          }))
+        : [],
+      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+      cash_entries: Array.isArray(parsed.cash_entries) ? parsed.cash_entries : [],
+      suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : [],
+      supplier_transactions: Array.isArray(parsed.supplier_transactions)
+        ? parsed.supplier_transactions
+        : [],
+      shopping_list: Array.isArray(parsed.shopping_list) ? parsed.shopping_list : [],
+      v2Seeded: parsed.v2Seeded,
+    };
+
+    // Upgrade existing v1 Demo Mode users seamlessly without losing their customers
+    if (db.shop && !db.v2Seeded) {
+      const v2 = seedV2Collections(db.shop.id);
+      db.cash_entries = db.cash_entries.length > 0 ? db.cash_entries : v2.cash_entries;
+      db.suppliers = db.suppliers.length > 0 ? db.suppliers : v2.suppliers;
+      db.supplier_transactions =
+        db.supplier_transactions.length > 0
+          ? db.supplier_transactions
+          : v2.supplier_transactions;
+      db.shopping_list = db.shopping_list.length > 0 ? db.shopping_list : v2.shopping_list;
+      db.v2Seeded = true;
+      writeDemoDb(db);
+    }
+
+    return db;
+  } catch {
+    return empty;
+  }
+}
+
+function writeDemoDb(db: DemoDatabase): void {
+  try {
+    window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(db));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function recalculateDemoCustomer(db: DemoDatabase, customerId: string): Customer {
+  const customer = db.customers.find((c) => c.id === customerId);
+  if (!customer) throw new Error('Customer not found');
+  const txs = db.transactions.filter((tx) => tx.customer_id === customerId);
+  const balance = txs.reduce(
+    (sum, tx) => (tx.type === 'debt' ? sum + Number(tx.amount) : sum - Number(tx.amount)),
+    0,
+  );
+  customer.balance = roundMoney(balance);
+  customer.updated_at = new Date().toISOString();
+  return attachCustomerPaymentMeta([{ ...customer }], txs)[0];
+}
+
+function recalculateDemoSupplier(db: DemoDatabase, supplierId: string): Supplier {
+  const supplier = db.suppliers.find((s) => s.id === supplierId);
+  if (!supplier) throw new Error('Supplier not found');
+  const txs = db.supplier_transactions.filter((tx) => tx.supplier_id === supplierId);
+  const balance = txs.reduce(
+    (sum, tx) =>
+      tx.type === 'goods_received' ? sum + Number(tx.amount) : sum - Number(tx.amount),
+    0,
+  );
+  supplier.balance = roundMoney(balance);
+  supplier.updated_at = new Date().toISOString();
+  return { ...supplier };
+}
+
 function normalizeCustomerRow(row: Record<string, unknown>): Customer {
+  const rawLimit = row.credit_limit;
   return {
     id: String(row.id),
     shop_id: String(row.shop_id),
     name: String(row.name ?? ''),
     phone: String(row.phone ?? ''),
     balance: roundMoney(Number(row.balance ?? 0)),
+    credit_limit:
+      rawLimit === null || rawLimit === undefined || rawLimit === ''
+        ? null
+        : roundMoney(Number(rawLimit)),
     notes: String(row.notes ?? ''),
     updated_at: String(row.updated_at ?? new Date().toISOString()),
     created_at: String(row.created_at ?? new Date().toISOString()),
@@ -279,6 +720,70 @@ function normalizeTransactionRow(row: Record<string, unknown>): Transaction {
   };
 }
 
+function normalizeCashEntryRow(row: Record<string, unknown>): CashEntry {
+  const validCategories: CashCategory[] = [
+    'sales',
+    'debt_return',
+    'wholesale',
+    'rent',
+    'utilities',
+    'salary',
+    'personal',
+    'other',
+  ];
+  const rawCat = String(row.category ?? 'other');
+  const category = validCategories.includes(rawCat as CashCategory)
+    ? (rawCat as CashCategory)
+    : 'other';
+
+  return {
+    id: String(row.id),
+    shop_id: String(row.shop_id),
+    type: row.type === 'expense' ? 'expense' : 'income',
+    payment_method: row.payment_method === 'qr_card' ? 'qr_card' : 'cash',
+    category,
+    amount: roundMoney(Number(row.amount ?? 0)),
+    comment: String(row.comment ?? ''),
+    created_at: String(row.created_at ?? new Date().toISOString()),
+  };
+}
+
+function normalizeSupplierRow(row: Record<string, unknown>): Supplier {
+  return {
+    id: String(row.id),
+    shop_id: String(row.shop_id),
+    name: String(row.name ?? ''),
+    phone: String(row.phone ?? ''),
+    balance: roundMoney(Number(row.balance ?? 0)),
+    notes: String(row.notes ?? ''),
+    updated_at: String(row.updated_at ?? new Date().toISOString()),
+    created_at: String(row.created_at ?? new Date().toISOString()),
+  };
+}
+
+function normalizeSupplierTransactionRow(row: Record<string, unknown>): SupplierTransaction {
+  return {
+    id: String(row.id),
+    shop_id: String(row.shop_id),
+    supplier_id: String(row.supplier_id),
+    type: row.type === 'paid' ? 'paid' : 'goods_received',
+    amount: roundMoney(Number(row.amount ?? 0)),
+    comment: String(row.comment ?? ''),
+    created_at: String(row.created_at ?? new Date().toISOString()),
+  };
+}
+
+function normalizeShoppingItemRow(row: Record<string, unknown>): ShoppingItem {
+  return {
+    id: String(row.id),
+    shop_id: String(row.shop_id),
+    item_name: String(row.item_name ?? ''),
+    quantity: String(row.quantity ?? ''),
+    is_bought: Boolean(row.is_bought),
+    created_at: String(row.created_at ?? new Date().toISOString()),
+  };
+}
+
 async function ensureSupabaseSession(lang: Language): Promise<string> {
   if (!supabase) throw new Error('Supabase client is not initialized');
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -293,6 +798,10 @@ async function ensureSupabaseSession(lang: Language): Promise<string> {
   }
   return signInData.user.id;
 }
+
+// ============================================================================
+// Shop
+// ============================================================================
 
 export async function getShop(
   telegramId?: number | null,
@@ -383,9 +892,7 @@ export async function updateShop(
 
   if (IS_DEMO_MODE) {
     const db = readDemoDb();
-    if (!db.shop || db.shop.id !== shopId) {
-      throw new Error('Shop not found');
-    }
+    if (!db.shop || db.shop.id !== shopId) throw new Error('Shop not found');
     db.shop = {
       ...db.shop,
       ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
@@ -415,21 +922,40 @@ export async function updateShop(
   };
 }
 
+// ============================================================================
+// Customers & Transactions
+// ============================================================================
+
 export async function getCustomers(shopId: string): Promise<Customer[]> {
   if (IS_DEMO_MODE) {
     const db = readDemoDb();
-    return sortCustomers(db.customers.filter((c) => c.shop_id === shopId));
+    const list = sortCustomers(db.customers.filter((c) => c.shop_id === shopId));
+    return attachCustomerPaymentMeta(list, db.transactions);
   }
 
   if (!supabase) return [];
-  const { data, error } = await supabase
-    .from('customers')
-    .select('*')
-    .eq('shop_id', shopId)
-    .order('updated_at', { ascending: false });
+  const [customersRes, txMetaRes] = await Promise.all([
+    supabase
+      .from('customers')
+      .select('*')
+      .eq('shop_id', shopId)
+      .order('updated_at', { ascending: false }),
+    supabase
+      .from('transactions')
+      .select('customer_id, type, created_at')
+      .eq('shop_id', shopId),
+  ]);
 
-  if (error) throw error;
-  return (data ?? []).map((row) => normalizeCustomerRow(row as Record<string, unknown>));
+  if (customersRes.error) throw customersRes.error;
+  const normalized = (customersRes.data ?? []).map((row) =>
+    normalizeCustomerRow(row as Record<string, unknown>),
+  );
+  const txMeta = (txMetaRes.data ?? []) as Array<{
+    customer_id: string;
+    type: string;
+    created_at: string;
+  }>;
+  return attachCustomerPaymentMeta(normalized, txMeta);
 }
 
 export async function createCustomer(
@@ -440,6 +966,10 @@ export async function createCustomer(
   const name = input.name.trim();
   const phone = normalizeTajikPhone(input.phone ?? '');
   const notes = (input.notes ?? '').trim();
+  const creditLimit =
+    input.credit_limit !== undefined && input.credit_limit !== null && input.credit_limit > 0
+      ? roundMoney(input.credit_limit)
+      : null;
   const initialDebt = input.initialDebt && input.initialDebt > 0 ? roundMoney(input.initialDebt) : 0;
 
   if (IS_DEMO_MODE) {
@@ -451,9 +981,12 @@ export async function createCustomer(
       name,
       phone,
       balance: 0,
+      credit_limit: creditLimit,
       notes,
       created_at: now,
       updated_at: now,
+      last_payment_at: null,
+      oldest_debt_at: null,
     };
     db.customers.push(customer);
 
@@ -469,11 +1002,13 @@ export async function createCustomer(
         created_at: now,
       };
       db.transactions.push(initialTransaction);
-      recalculateDemoCustomer(db, customer.id);
+      const updated = recalculateDemoCustomer(db, customer.id);
+      writeDemoDb(db);
+      return { customer: updated, initialTransaction };
     }
 
     writeDemoDb(db);
-    return { customer: { ...customer }, initialTransaction };
+    return { customer: { ...customer }, initialTransaction: null };
   }
 
   if (!supabase) throw new Error('Supabase client is not initialized');
@@ -484,6 +1019,7 @@ export async function createCustomer(
       name,
       phone: phone || null,
       notes: notes || null,
+      credit_limit: creditLimit,
     })
     .select('*')
     .single();
@@ -513,6 +1049,12 @@ export async function updateCustomer(
 ): Promise<Customer> {
   const normalizedPhone =
     patch.phone !== undefined ? normalizeTajikPhone(patch.phone) : undefined;
+  const creditLimit =
+    patch.credit_limit === undefined
+      ? undefined
+      : patch.credit_limit !== null && patch.credit_limit > 0
+        ? roundMoney(patch.credit_limit)
+        : null;
 
   if (IS_DEMO_MODE) {
     const db = readDemoDb();
@@ -521,9 +1063,11 @@ export async function updateCustomer(
     if (patch.name !== undefined) customer.name = patch.name.trim();
     if (normalizedPhone !== undefined) customer.phone = normalizedPhone;
     if (patch.notes !== undefined) customer.notes = patch.notes.trim();
+    if (creditLimit !== undefined) customer.credit_limit = creditLimit;
     customer.updated_at = new Date().toISOString();
     writeDemoDb(db);
-    return { ...customer };
+    const txs = db.transactions.filter((tx) => tx.customer_id === customerId);
+    return attachCustomerPaymentMeta([{ ...customer }], txs)[0];
   }
 
   if (!supabase) throw new Error('Supabase client is not initialized');
@@ -531,6 +1075,7 @@ export async function updateCustomer(
   if (patch.name !== undefined) payload.name = patch.name.trim();
   if (normalizedPhone !== undefined) payload.phone = normalizedPhone || null;
   if (patch.notes !== undefined) payload.notes = patch.notes.trim() || null;
+  if (creditLimit !== undefined) payload.credit_limit = creditLimit;
 
   const { data, error } = await supabase
     .from('customers')
@@ -541,7 +1086,8 @@ export async function updateCustomer(
     .single();
 
   if (error) throw error;
-  return normalizeCustomerRow(data as Record<string, unknown>);
+  const txs = await getTransactions(customerId);
+  return attachCustomerPaymentMeta([normalizeCustomerRow(data as Record<string, unknown>)], txs)[0];
 }
 
 export async function deleteCustomer(shopId: string, customerId: string): Promise<void> {
@@ -568,7 +1114,7 @@ export async function deleteCustomer(shopId: string, customerId: string): Promis
 export async function getTransactions(customerId: string): Promise<Transaction[]> {
   if (IS_DEMO_MODE) {
     const db = readDemoDb();
-    return sortTransactions(db.transactions.filter((tx) => tx.customer_id === customerId));
+    return sortByCreatedDesc(db.transactions.filter((tx) => tx.customer_id === customerId));
   }
 
   if (!supabase) return [];
@@ -621,19 +1167,24 @@ export async function addTransaction(
 
   if (txError) throw txError;
 
-  // Re-fetch customer so balance reflects the PostgreSQL trigger atomically
-  const { data: custData, error: custError } = await supabase
-    .from('customers')
-    .select('*')
-    .eq('id', input.customer_id)
-    .eq('shop_id', shopId)
-    .single();
+  const [custRes, txs] = await Promise.all([
+    supabase
+      .from('customers')
+      .select('*')
+      .eq('id', input.customer_id)
+      .eq('shop_id', shopId)
+      .single(),
+    getTransactions(input.customer_id),
+  ]);
 
-  if (custError) throw custError;
+  if (custRes.error) throw custRes.error;
 
   return {
     transaction: normalizeTransactionRow(txData as Record<string, unknown>),
-    customer: normalizeCustomerRow(custData as Record<string, unknown>),
+    customer: attachCustomerPaymentMeta(
+      [normalizeCustomerRow(custRes.data as Record<string, unknown>)],
+      txs,
+    )[0],
   };
 }
 
@@ -662,16 +1213,503 @@ export async function deleteTransaction(
 
   if (delError) throw delError;
 
-  const { data: custData, error: custError } = await supabase
-    .from('customers')
+  const [custRes, txs] = await Promise.all([
+    supabase
+      .from('customers')
+      .select('*')
+      .eq('id', customerId)
+      .eq('shop_id', shopId)
+      .single(),
+    getTransactions(customerId),
+  ]);
+
+  if (custRes.error) throw custRes.error;
+  return attachCustomerPaymentMeta(
+    [normalizeCustomerRow(custRes.data as Record<string, unknown>)],
+    txs,
+  )[0];
+}
+
+// ============================================================================
+// Cashbox (cash_entries)
+// ============================================================================
+
+export async function getCashEntries(shopId: string): Promise<CashEntry[]> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    return sortByCreatedDesc(db.cash_entries.filter((e) => e.shop_id === shopId));
+  }
+
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('cash_entries')
     .select('*')
-    .eq('id', customerId)
+    .eq('shop_id', shopId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []).map((row) => normalizeCashEntryRow(row as Record<string, unknown>));
+}
+
+export async function addCashEntry(
+  shopId: string,
+  input: CreateCashEntryInput,
+): Promise<CashEntry> {
+  const amount = roundMoney(input.amount);
+  const comment = (input.comment ?? '').trim();
+
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    const entry: CashEntry = {
+      id: makeId(),
+      shop_id: shopId,
+      type: input.type,
+      payment_method: input.payment_method,
+      category: input.category,
+      amount,
+      comment,
+      created_at: new Date().toISOString(),
+    };
+    db.cash_entries.push(entry);
+    writeDemoDb(db);
+    return entry;
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const { data, error } = await supabase
+    .from('cash_entries')
+    .insert({
+      shop_id: shopId,
+      type: input.type,
+      payment_method: input.payment_method,
+      category: input.category,
+      amount,
+      comment: comment || null,
+    })
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return normalizeCashEntryRow(data as Record<string, unknown>);
+}
+
+export async function deleteCashEntry(shopId: string, entryId: string): Promise<void> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    db.cash_entries = db.cash_entries.filter(
+      (e) => !(e.id === entryId && e.shop_id === shopId),
+    );
+    writeDemoDb(db);
+    return;
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const { error } = await supabase
+    .from('cash_entries')
+    .delete()
+    .eq('id', entryId)
+    .eq('shop_id', shopId);
+
+  if (error) throw error;
+}
+
+// ============================================================================
+// Suppliers & Supplier Transactions
+// ============================================================================
+
+export async function getSuppliers(shopId: string): Promise<Supplier[]> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    return sortSuppliers(db.suppliers.filter((s) => s.shop_id === shopId));
+  }
+
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('suppliers')
+    .select('*')
+    .eq('shop_id', shopId)
+    .order('updated_at', { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []).map((row) => normalizeSupplierRow(row as Record<string, unknown>));
+}
+
+export async function createSupplier(
+  shopId: string,
+  input: CreateSupplierInput,
+  lang: Language = 'tg',
+): Promise<{ supplier: Supplier; initialTransaction: SupplierTransaction | null }> {
+  const name = input.name.trim();
+  const phone = normalizeTajikPhone(input.phone ?? '');
+  const notes = (input.notes ?? '').trim();
+  const initialDebt = input.initialDebt && input.initialDebt > 0 ? roundMoney(input.initialDebt) : 0;
+
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    const now = new Date().toISOString();
+    const supplier: Supplier = {
+      id: makeId(),
+      shop_id: shopId,
+      name,
+      phone,
+      balance: 0,
+      notes,
+      created_at: now,
+      updated_at: now,
+    };
+    db.suppliers.push(supplier);
+
+    let initialTransaction: SupplierTransaction | null = null;
+    if (initialDebt > 0) {
+      initialTransaction = {
+        id: makeId(),
+        shop_id: shopId,
+        supplier_id: supplier.id,
+        type: 'goods_received',
+        amount: initialDebt,
+        comment: translations[lang].supplierInitialDebtComment,
+        created_at: now,
+      };
+      db.supplier_transactions.push(initialTransaction);
+      const updated = recalculateDemoSupplier(db, supplier.id);
+      writeDemoDb(db);
+      return { supplier: updated, initialTransaction };
+    }
+
+    writeDemoDb(db);
+    return { supplier: { ...supplier }, initialTransaction: null };
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const { data: created, error } = await supabase
+    .from('suppliers')
+    .insert({
+      shop_id: shopId,
+      name,
+      phone: phone || null,
+      notes: notes || null,
+    })
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  let supplier = normalizeSupplierRow(created as Record<string, unknown>);
+  let initialTransaction: SupplierTransaction | null = null;
+
+  if (initialDebt > 0) {
+    const added = await addSupplierTransaction(shopId, {
+      supplier_id: supplier.id,
+      type: 'goods_received',
+      amount: initialDebt,
+      comment: translations[lang].supplierInitialDebtComment,
+    });
+    supplier = added.supplier;
+    initialTransaction = added.transaction;
+  }
+
+  return { supplier, initialTransaction };
+}
+
+export async function updateSupplier(
+  shopId: string,
+  supplierId: string,
+  patch: UpdateSupplierInput,
+): Promise<Supplier> {
+  const normalizedPhone =
+    patch.phone !== undefined ? normalizeTajikPhone(patch.phone) : undefined;
+
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    const supplier = db.suppliers.find((s) => s.id === supplierId && s.shop_id === shopId);
+    if (!supplier) throw new Error('Supplier not found');
+    if (patch.name !== undefined) supplier.name = patch.name.trim();
+    if (normalizedPhone !== undefined) supplier.phone = normalizedPhone;
+    if (patch.notes !== undefined) supplier.notes = patch.notes.trim();
+    supplier.updated_at = new Date().toISOString();
+    writeDemoDb(db);
+    return { ...supplier };
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const payload: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (patch.name !== undefined) payload.name = patch.name.trim();
+  if (normalizedPhone !== undefined) payload.phone = normalizedPhone || null;
+  if (patch.notes !== undefined) payload.notes = patch.notes.trim() || null;
+
+  const { data, error } = await supabase
+    .from('suppliers')
+    .update(payload)
+    .eq('id', supplierId)
+    .eq('shop_id', shopId)
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return normalizeSupplierRow(data as Record<string, unknown>);
+}
+
+export async function deleteSupplier(shopId: string, supplierId: string): Promise<void> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    db.suppliers = db.suppliers.filter((s) => !(s.id === supplierId && s.shop_id === shopId));
+    db.supplier_transactions = db.supplier_transactions.filter(
+      (tx) => !(tx.supplier_id === supplierId && tx.shop_id === shopId),
+    );
+    writeDemoDb(db);
+    return;
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const { error } = await supabase
+    .from('suppliers')
+    .delete()
+    .eq('id', supplierId)
+    .eq('shop_id', shopId);
+
+  if (error) throw error;
+}
+
+export async function getSupplierTransactions(supplierId: string): Promise<SupplierTransaction[]> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    return sortByCreatedDesc(
+      db.supplier_transactions.filter((tx) => tx.supplier_id === supplierId),
+    );
+  }
+
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('supplier_transactions')
+    .select('*')
+    .eq('supplier_id', supplierId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []).map((row) =>
+    normalizeSupplierTransactionRow(row as Record<string, unknown>),
+  );
+}
+
+export async function addSupplierTransaction(
+  shopId: string,
+  input: CreateSupplierTransactionInput,
+): Promise<{ transaction: SupplierTransaction; supplier: Supplier }> {
+  const amount = roundMoney(input.amount);
+  const comment = (input.comment ?? '').trim();
+
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    const transaction: SupplierTransaction = {
+      id: makeId(),
+      shop_id: shopId,
+      supplier_id: input.supplier_id,
+      type: input.type,
+      amount,
+      comment,
+      created_at: new Date().toISOString(),
+    };
+    db.supplier_transactions.push(transaction);
+    const supplier = recalculateDemoSupplier(db, input.supplier_id);
+    writeDemoDb(db);
+    return { transaction, supplier };
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const { data: txData, error: txError } = await supabase
+    .from('supplier_transactions')
+    .insert({
+      shop_id: shopId,
+      supplier_id: input.supplier_id,
+      type: input.type,
+      amount,
+      comment: comment || null,
+    })
+    .select('*')
+    .single();
+
+  if (txError) throw txError;
+
+  const { data: supData, error: supError } = await supabase
+    .from('suppliers')
+    .select('*')
+    .eq('id', input.supplier_id)
     .eq('shop_id', shopId)
     .single();
 
-  if (custError) throw custError;
-  return normalizeCustomerRow(custData as Record<string, unknown>);
+  if (supError) throw supError;
+
+  return {
+    transaction: normalizeSupplierTransactionRow(txData as Record<string, unknown>),
+    supplier: normalizeSupplierRow(supData as Record<string, unknown>),
+  };
 }
+
+export async function deleteSupplierTransaction(
+  shopId: string,
+  supplierId: string,
+  transactionId: string,
+): Promise<Supplier> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    db.supplier_transactions = db.supplier_transactions.filter(
+      (tx) => !(tx.id === transactionId && tx.supplier_id === supplierId && tx.shop_id === shopId),
+    );
+    const supplier = recalculateDemoSupplier(db, supplierId);
+    writeDemoDb(db);
+    return supplier;
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const { error: delError } = await supabase
+    .from('supplier_transactions')
+    .delete()
+    .eq('id', transactionId)
+    .eq('supplier_id', supplierId)
+    .eq('shop_id', shopId);
+
+  if (delError) throw delError;
+
+  const { data: supData, error: supError } = await supabase
+    .from('suppliers')
+    .select('*')
+    .eq('id', supplierId)
+    .eq('shop_id', shopId)
+    .single();
+
+  if (supError) throw supError;
+  return normalizeSupplierRow(supData as Record<string, unknown>);
+}
+
+// ============================================================================
+// Shopping List (shopping_list)
+// ============================================================================
+
+export async function getShoppingList(shopId: string): Promise<ShoppingItem[]> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    return sortShoppingList(db.shopping_list.filter((item) => item.shop_id === shopId));
+  }
+
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('shopping_list')
+    .select('*')
+    .eq('shop_id', shopId)
+    .order('is_bought', { ascending: true })
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []).map((row) => normalizeShoppingItemRow(row as Record<string, unknown>));
+}
+
+export async function addShoppingItem(
+  shopId: string,
+  input: CreateShoppingItemInput,
+): Promise<ShoppingItem> {
+  const itemName = input.item_name.trim();
+  const quantity = (input.quantity ?? '').trim();
+
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    const item: ShoppingItem = {
+      id: makeId(),
+      shop_id: shopId,
+      item_name: itemName,
+      quantity,
+      is_bought: false,
+      created_at: new Date().toISOString(),
+    };
+    db.shopping_list.push(item);
+    writeDemoDb(db);
+    return item;
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const { data, error } = await supabase
+    .from('shopping_list')
+    .insert({
+      shop_id: shopId,
+      item_name: itemName,
+      quantity: quantity || null,
+      is_bought: false,
+    })
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return normalizeShoppingItemRow(data as Record<string, unknown>);
+}
+
+export async function toggleShoppingItem(
+  shopId: string,
+  itemId: string,
+  isBought: boolean,
+): Promise<ShoppingItem> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    const item = db.shopping_list.find((i) => i.id === itemId && i.shop_id === shopId);
+    if (!item) throw new Error('Shopping item not found');
+    item.is_bought = isBought;
+    writeDemoDb(db);
+    return { ...item };
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const { data, error } = await supabase
+    .from('shopping_list')
+    .update({ is_bought: isBought })
+    .eq('id', itemId)
+    .eq('shop_id', shopId)
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return normalizeShoppingItemRow(data as Record<string, unknown>);
+}
+
+export async function deleteShoppingItem(shopId: string, itemId: string): Promise<void> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    db.shopping_list = db.shopping_list.filter(
+      (i) => !(i.id === itemId && i.shop_id === shopId),
+    );
+    writeDemoDb(db);
+    return;
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const { error } = await supabase
+    .from('shopping_list')
+    .delete()
+    .eq('id', itemId)
+    .eq('shop_id', shopId);
+
+  if (error) throw error;
+}
+
+export async function clearBoughtShoppingItems(shopId: string): Promise<void> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    db.shopping_list = db.shopping_list.filter(
+      (i) => !(i.shop_id === shopId && i.is_bought),
+    );
+    writeDemoDb(db);
+    return;
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const { error } = await supabase
+    .from('shopping_list')
+    .delete()
+    .eq('shop_id', shopId)
+    .eq('is_bought', true);
+
+  if (error) throw error;
+}
+
+// ============================================================================
+// Demo Reset
+// ============================================================================
 
 export async function resetDemoData(shopName?: string, language?: Language): Promise<Shop> {
   const existing = readDemoDb().shop;

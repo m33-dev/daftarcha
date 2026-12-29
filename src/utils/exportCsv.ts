@@ -1,5 +1,5 @@
 import { translations } from '../i18n/translations';
-import type { Customer, Language } from '../types';
+import type { CashEntry, Customer, Language, ReportPeriod, Supplier } from '../types';
 import { formatTajikPhonePlain } from './whatsapp';
 
 const UTF8_BOM = '\uFEFF';
@@ -27,9 +27,44 @@ function formatIsoForCsv(iso: string): string {
   return `${y}-${m}-${d} ${hh}:${mm}`;
 }
 
+function buildSafeFilenameSlug(name: string): string {
+  const cleaned = name
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/[^a-zа-яёӣқғҳҷӯ0-9-]/gi, '')
+    .slice(0, 32);
+  return cleaned || 'shop';
+}
+
+function triggerCsvDownload(csv: string, filename: string): void {
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1500);
+}
+
 export function buildCustomersCsv(customers: Customer[], lang: Language): string {
   const h = translations[lang].csvHeaders;
-  const headerRow = [h.name, h.phone, h.balance, h.status, h.notes, h.updatedAt]
+  const headerRow = [
+    h.name,
+    h.phone,
+    h.balance,
+    h.creditLimit,
+    h.status,
+    h.notes,
+    h.updatedAt,
+  ]
     .map(sanitizeCsvCell)
     .join(',');
 
@@ -40,6 +75,7 @@ export function buildCustomersCsv(customers: Customer[], lang: Language): string
       customer.name,
       formatTajikPhonePlain(customer.phone),
       balance,
+      customer.credit_limit !== null ? customer.credit_limit : '',
       status,
       customer.notes,
       formatIsoForCsv(customer.updated_at),
@@ -51,37 +87,116 @@ export function buildCustomersCsv(customers: Customer[], lang: Language): string
   return `${UTF8_BOM}${[headerRow, ...rows].join('\r\n')}`;
 }
 
-function buildSafeFilenameSlug(name: string): string {
-  const cleaned = name
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, '-')
-    .replace(/[^a-zа-яёӣқғҳҷӯ0-9-]/gi, '')
-    .slice(0, 32);
-  return cleaned || 'shop';
-}
-
 export function downloadCustomersCsv(
   customers: Customer[],
   shopName: string,
   lang: Language,
 ): void {
   const csv = buildCustomersCsv(customers, lang);
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
   const dateStamp = new Date().toISOString().slice(0, 10);
-  const filename = `daftarcha-${buildSafeFilenameSlug(shopName)}-${dateStamp}.csv`;
+  triggerCsvDownload(csv, `daftarcha-${buildSafeFilenameSlug(shopName)}-${dateStamp}.csv`);
+}
 
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.rel = 'noopener';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+export interface FullReportCsvParams {
+  shopName: string;
+  periodDays: ReportPeriod;
+  income: number;
+  expense: number;
+  profit: number;
+  customersOweUs: number;
+  weOweSuppliers: number;
+  netDebtPosition: number;
+  cashEntries: CashEntry[];
+  customers: Customer[];
+  suppliers: Supplier[];
+  lang: Language;
+}
 
-  // Defer revocation slightly for older Android WebViews
-  window.setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 1500);
+export function buildFullReportCsv(params: FullReportCsvParams): string {
+  const {
+    shopName,
+    periodDays,
+    income,
+    expense,
+    profit,
+    customersOweUs,
+    weOweSuppliers,
+    netDebtPosition,
+    cashEntries,
+    customers,
+    suppliers,
+    lang,
+  } = params;
+  const t = translations[lang];
+  const r = t.reportCsv;
+  const h = t.csvHeaders;
+
+  const lines: string[] = [];
+  const pushRow = (cols: Array<string | number | null | undefined>) => {
+    lines.push(cols.map(sanitizeCsvCell).join(','));
+  };
+
+  // Section 1: Summary
+  pushRow([`${t.appName} — ${shopName}`, r.periodDays(periodDays)]);
+  pushRow([r.summarySection]);
+  pushRow([r.metricCol, r.valueCol]);
+  pushRow([t.cashIncomeLabel, income]);
+  pushRow([t.cashExpenseLabel, expense]);
+  pushRow([t.reportsNetProfit, profit]);
+  pushRow([t.reportsCustomersOweUs, customersOweUs]);
+  pushRow([t.reportsWeOweSuppliers, weOweSuppliers]);
+  pushRow([t.reportsNetDebtPosition, netDebtPosition]);
+  lines.push('');
+
+  // Section 2: Cash Entries
+  pushRow([r.cashSection]);
+  pushRow([r.dateCol, r.typeCol, r.methodCol, r.categoryCol, r.amountCol, r.commentCol]);
+  for (const entry of cashEntries) {
+    pushRow([
+      formatIsoForCsv(entry.created_at),
+      entry.type === 'income' ? t.cashIncomeLabel : t.cashExpenseLabel,
+      entry.payment_method === 'qr_card' ? t.cashMethodQr : t.cashMethodCash,
+      t.cashCategories[entry.category] ?? entry.category,
+      entry.type === 'income' ? entry.amount : -entry.amount,
+      entry.comment,
+    ]);
+  }
+  lines.push('');
+
+  // Section 3: Customers
+  pushRow([r.customersSection]);
+  pushRow([h.name, h.phone, h.balance, h.creditLimit, h.notes, h.updatedAt]);
+  for (const c of customers) {
+    pushRow([
+      c.name,
+      formatTajikPhonePlain(c.phone),
+      c.balance,
+      c.credit_limit !== null ? c.credit_limit : '',
+      c.notes,
+      formatIsoForCsv(c.updated_at),
+    ]);
+  }
+  lines.push('');
+
+  // Section 4: Suppliers
+  pushRow([r.suppliersSection]);
+  pushRow([h.name, h.phone, h.balance, h.notes, h.updatedAt]);
+  for (const s of suppliers) {
+    pushRow([
+      s.name,
+      formatTajikPhonePlain(s.phone),
+      s.balance,
+      s.notes,
+      formatIsoForCsv(s.updated_at),
+    ]);
+  }
+
+  return `${UTF8_BOM}${lines.join('\r\n')}`;
+}
+
+export function downloadFullReportCsv(params: FullReportCsvParams): void {
+  const csv = buildFullReportCsv(params);
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const filename = `daftarcha-report-${buildSafeFilenameSlug(params.shopName)}-${params.periodDays}d-${dateStamp}.csv`;
+  triggerCsvDownload(csv, filename);
 }

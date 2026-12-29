@@ -2,9 +2,33 @@ export type Language = 'tg' | 'ru';
 
 export type TransactionType = 'debt' | 'payment';
 
-export type CustomerFilter = 'all' | 'debt' | 'paid';
+export type CustomerFilter = 'all' | 'debt' | 'overdue' | 'paid';
 
-export type ScreenName = 'dashboard' | 'customer' | 'settings';
+export type MainTab = 'debts' | 'cashbox' | 'procurement' | 'reports';
+
+export type ScreenName = MainTab | 'customer' | 'supplier' | 'settings';
+
+export type CashEntryType = 'income' | 'expense';
+
+export type PaymentMethod = 'cash' | 'qr_card';
+
+export type CashCategory =
+  | 'sales'
+  | 'debt_return'
+  | 'wholesale'
+  | 'rent'
+  | 'utilities'
+  | 'salary'
+  | 'personal'
+  | 'other';
+
+export type CashPeriod = 'today' | 'week' | 'month';
+
+export type SupplierTransactionType = 'goods_received' | 'paid';
+
+export type ProcurementSubTab = 'shopping' | 'suppliers';
+
+export type ReportPeriod = 7 | 30;
 
 export interface Shop {
   id: string;
@@ -22,9 +46,14 @@ export interface Customer {
   name: string;
   phone: string;
   balance: number;
+  credit_limit: number | null;
   notes: string;
   updated_at: string;
   created_at: string;
+  /** Computed from transactions: latest payment ISO date, or null if never paid */
+  last_payment_at?: string | null;
+  /** Computed from transactions: earliest debt ISO date */
+  oldest_debt_at?: string | null;
 }
 
 export interface Transaction {
@@ -41,6 +70,7 @@ export interface CreateCustomerInput {
   name: string;
   phone?: string;
   notes?: string;
+  credit_limit?: number | null;
   initialDebt?: number;
 }
 
@@ -48,6 +78,7 @@ export interface UpdateCustomerInput {
   name?: string;
   phone?: string;
   notes?: string;
+  credit_limit?: number | null;
 }
 
 export interface CreateTransactionInput {
@@ -55,6 +86,80 @@ export interface CreateTransactionInput {
   type: TransactionType;
   amount: number;
   comment?: string;
+}
+
+export interface CashEntry {
+  id: string;
+  shop_id: string;
+  type: CashEntryType;
+  payment_method: PaymentMethod;
+  category: CashCategory;
+  amount: number;
+  comment: string;
+  created_at: string;
+}
+
+export interface CreateCashEntryInput {
+  type: CashEntryType;
+  payment_method: PaymentMethod;
+  category: CashCategory;
+  amount: number;
+  comment?: string;
+}
+
+export interface Supplier {
+  id: string;
+  shop_id: string;
+  name: string;
+  phone: string;
+  balance: number;
+  notes: string;
+  updated_at: string;
+  created_at: string;
+}
+
+export interface SupplierTransaction {
+  id: string;
+  shop_id: string;
+  supplier_id: string;
+  type: SupplierTransactionType;
+  amount: number;
+  comment: string;
+  created_at: string;
+}
+
+export interface CreateSupplierInput {
+  name: string;
+  phone?: string;
+  notes?: string;
+  initialDebt?: number;
+}
+
+export interface UpdateSupplierInput {
+  name?: string;
+  phone?: string;
+  notes?: string;
+}
+
+export interface CreateSupplierTransactionInput {
+  supplier_id: string;
+  type: SupplierTransactionType;
+  amount: number;
+  comment?: string;
+}
+
+export interface ShoppingItem {
+  id: string;
+  shop_id: string;
+  item_name: string;
+  quantity: string;
+  is_bought: boolean;
+  created_at: string;
+}
+
+export interface CreateShoppingItemInput {
+  item_name: string;
+  quantity?: string;
 }
 
 export interface TelegramUserInfo {
