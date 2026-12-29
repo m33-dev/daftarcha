@@ -4,12 +4,20 @@ import { AddSupplierModal } from './components/AddSupplierModal';
 import { BottomNav } from './components/BottomNav';
 import { BrandLogo } from './components/BrandLogo';
 import { CashEntryModal } from './components/CashEntryModal';
+import { OfflineBanner } from './components/OfflineBanner';
+import { PinModal, type PinModalMode } from './components/PinModal';
 import { SupplierTransactionModal } from './components/SupplierTransactionModal';
 import { Toast } from './components/Toast';
 import { TransactionModal } from './components/TransactionModal';
+import { useSecurity } from './context/SecurityContext';
 import { useDaftarcha } from './hooks/useDaftarcha';
 import { translations } from './i18n/translations';
-import { initTelegramApp, syncTelegramBackButton } from './lib/telegram';
+import { IS_DEMO_MODE } from './lib/supabase';
+import {
+  initTelegramApp,
+  syncTelegramBackButton,
+  triggerHapticNotification,
+} from './lib/telegram';
 import { CashboxPage } from './pages/CashboxPage';
 import { CustomerDetailPage } from './pages/CustomerDetailPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -53,6 +61,9 @@ export default function App() {
     language,
     isLoading,
     isSaving,
+    isOnline,
+    isSyncing,
+    pendingSyncCount,
     error,
     toastMessage,
     showToast,
@@ -60,6 +71,7 @@ export default function App() {
     setLanguage,
     completeOnboarding,
     updateShopName,
+    updateShopSecurity,
     loadCustomerTransactions,
     addCustomer,
     editCustomer,
@@ -80,6 +92,9 @@ export default function App() {
     removeSupplierTransaction,
     resetDemo,
   } = useDaftarcha();
+
+  const { setupPin, clearPin, verifyPin, switchToSeller, unlockOwner, setPrivacyMode } =
+    useSecurity();
 
   const [screen, setScreen] = useState<ScreenName>('debts');
   const [returnTab, setReturnTab] = useState<MainTab>('debts');
@@ -109,6 +124,11 @@ export default function App() {
     type: SupplierTransactionType;
   }>({ open: false, type: 'goods_received' });
 
+  const [pinModalState, setPinModalState] = useState<{
+    open: boolean;
+    mode: PinModalMode;
+  }>({ open: false, mode: 'unlock' });
+
   const t = translations[language];
 
   useEffect(() => {
@@ -124,6 +144,10 @@ export default function App() {
     : undefined;
 
   const handleBackNavigation = useCallback(() => {
+    if (pinModalState.open) {
+      setPinModalState((prev) => ({ ...prev, open: false }));
+      return;
+    }
     if (txModalState.open) {
       setTxModalState((prev) => ({ ...prev, open: false }));
       return;
@@ -150,6 +174,7 @@ export default function App() {
     setSelectedCustomerId(null);
     setSelectedSupplierId(null);
   }, [
+    pinModalState.open,
     txModalState.open,
     cashModalState.open,
     supplierTxModalState.open,
@@ -161,6 +186,7 @@ export default function App() {
   const showTelegramBack =
     Boolean(shop) &&
     (!isMainTab(screen) ||
+      pinModalState.open ||
       txModalState.open ||
       cashModalState.open ||
       supplierTxModalState.open ||
@@ -221,9 +247,19 @@ export default function App() {
     }
   };
 
-  const handleTransactionSubmit = async (amount: number, comment: string) => {
+  const handleTransactionSubmit = async (
+    amount: number,
+    comment: string,
+    dueDate: string | null,
+  ) => {
     if (!selectedCustomer) return;
-    const ok = await recordTransaction(selectedCustomer.id, txModalState.type, amount, comment);
+    const ok = await recordTransaction(
+      selectedCustomer.id,
+      txModalState.type,
+      amount,
+      comment,
+      dueDate,
+    );
     if (ok) {
       setTxModalState((prev) => ({ ...prev, open: false }));
     }
@@ -269,6 +305,46 @@ export default function App() {
     }
   };
 
+  const handleRequestUnlockOwner = () => {
+    setPinModalState({ open: true, mode: 'unlock' });
+  };
+
+  const handlePinSetupComplete = async (pin4: string) => {
+    const hashed = await setupPin(pin4);
+    await updateShopSecurity({ owner_pin_hash: hashed });
+    showToast(t.pinSetSuccessToast);
+  };
+
+  const handlePinVerify = async (pin4: string): Promise<boolean> => {
+    if (pinModalState.mode === 'unlock') {
+      const ok = await unlockOwner(pin4);
+      if (ok) {
+        showToast(t.switchedToOwnerToast);
+      }
+      return ok;
+    }
+
+    const ok = await verifyPin(pin4);
+    if (ok) {
+      clearPin();
+      await updateShopSecurity({ owner_pin_hash: null });
+      showToast(t.pinRemovedToast);
+    }
+    return ok;
+  };
+
+  const handleSwitchToSeller = () => {
+    if (switchToSeller()) {
+      triggerHapticNotification('success');
+      showToast(t.switchedToSellerToast);
+    }
+  };
+
+  const handleTogglePrivacyDefault = async (enabled: boolean) => {
+    setPrivacyMode(enabled);
+    await updateShopSecurity({ privacy_mode_default: enabled });
+  };
+
   if (isLoading) {
     return (
       <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 px-6 text-center">
@@ -286,7 +362,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => void retryLoad()}
-          className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-[var(--accent)] px-6 text-sm font-bold text-[var(--accent-text)]"
+          className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-[var(--color-accent)] px-6 text-sm font-bold text-[var(--accent-text)]"
         >
           {t.retry}
         </button>
@@ -315,6 +391,15 @@ export default function App() {
 
   return (
     <>
+      {!IS_DEMO_MODE && (
+        <OfflineBanner
+          isOnline={isOnline}
+          pendingCount={pendingSyncCount}
+          isSyncing={isSyncing}
+          language={language}
+        />
+      )}
+
       {screen === 'debts' && (
         <DashboardPage
           shop={shop}
@@ -326,6 +411,7 @@ export default function App() {
             setCustomerModalOpen(true);
           }}
           onOpenSettings={handleOpenSettings}
+          onRequestUnlockOwner={handleRequestUnlockOwner}
         />
       )}
 
@@ -338,6 +424,7 @@ export default function App() {
           onOpenAddEntry={(type) => setCashModalState({ open: true, type })}
           onDeleteEntry={removeCashEntry}
           onOpenSettings={handleOpenSettings}
+          onRequestUnlockOwner={handleRequestUnlockOwner}
         />
       )}
 
@@ -360,6 +447,7 @@ export default function App() {
             setSupplierModalOpen(true);
           }}
           onOpenSettings={handleOpenSettings}
+          onRequestUnlockOwner={handleRequestUnlockOwner}
           onNotify={showToast}
         />
       )}
@@ -373,6 +461,7 @@ export default function App() {
           language={language}
           onSelectCustomer={(id) => handleOpenCustomerDetail(id, 'reports')}
           onOpenSettings={handleOpenSettings}
+          onRequestUnlockOwner={handleRequestUnlockOwner}
           onNotify={showToast}
         />
       )}
@@ -432,6 +521,9 @@ export default function App() {
           onLanguageChange={(lang) => void setLanguage(lang)}
           onUpdateShopName={updateShopName}
           onResetDemo={resetDemo}
+          onOpenPinModal={(mode) => setPinModalState({ open: true, mode })}
+          onSwitchToSeller={handleSwitchToSeller}
+          onTogglePrivacyDefault={handleTogglePrivacyDefault}
           onNotify={showToast}
         />
       )}
@@ -458,6 +550,7 @@ export default function App() {
           type={txModalState.type}
           customerName={selectedCustomer.name}
           customerBalance={selectedCustomer.balance}
+          initialDueDate={selectedCustomer.due_date}
           lang={language}
           isSaving={isSaving}
           onClose={() => setTxModalState((prev) => ({ ...prev, open: false }))}
@@ -498,6 +591,15 @@ export default function App() {
           onSubmit={handleSupplierTxSubmit}
         />
       )}
+
+      <PinModal
+        open={pinModalState.open}
+        mode={pinModalState.mode}
+        lang={language}
+        onClose={() => setPinModalState((prev) => ({ ...prev, open: false }))}
+        onCompleteSetup={handlePinSetupComplete}
+        onVerifyPin={handlePinVerify}
+      />
 
       <Toast message={toastMessage} />
     </>

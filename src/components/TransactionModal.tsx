@@ -1,13 +1,15 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Check } from 'lucide-react';
-import {
-  formatAmountNumber,
-  formatSomoni,
-  parseDecimalInput,
-  translations,
-} from '../i18n/translations';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ArrowDownLeft, ArrowUpRight, Calendar, Check, X } from 'lucide-react';
+import { formatAmountNumber, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type { Language, TransactionType } from '../types';
+import { evaluateAmountExpression } from '../utils/calcExpression';
+import {
+  addDaysDateString,
+  formatDueDateLabel,
+  nextFirstOfMonthDateString,
+} from '../utils/finance';
+import { AmountInputWithCalc } from './AmountInputWithCalc';
 import { ModalSheet } from './ModalSheet';
 
 interface TransactionModalProps {
@@ -15,10 +17,11 @@ interface TransactionModalProps {
   type: TransactionType;
   customerName: string;
   customerBalance: number;
+  initialDueDate?: string | null;
   lang: Language;
   isSaving: boolean;
   onClose: () => void;
-  onSubmit: (amount: number, comment: string) => Promise<void>;
+  onSubmit: (amount: number, comment: string, dueDate: string | null) => Promise<void>;
 }
 
 export function TransactionModal({
@@ -26,56 +29,58 @@ export function TransactionModal({
   type,
   customerName,
   customerBalance,
+  initialDueDate,
   lang,
   isSaving,
   onClose,
   onSubmit,
 }: TransactionModalProps) {
   const t = translations[lang];
-  const amountId = useId();
-  const amountErrorId = useId();
   const commentId = useId();
+  const customDateId = useId();
   const amountInputRef = useRef<HTMLInputElement>(null);
 
   const [amountRaw, setAmountRaw] = useState('');
   const [comment, setComment] = useState('');
+  const [dueDate, setDueDate] = useState<string>('');
   const [amountError, setAmountError] = useState('');
 
   const isDebt = type === 'debt';
   const chips = isDebt ? t.debtChips : t.paymentChips;
 
+  const quickDates = useMemo(
+    () => [
+      { key: '3d', label: t.dueDateIn3Days, value: addDaysDateString(3) },
+      { key: '7d', label: t.dueDateInWeek, value: addDaysDateString(7) },
+      { key: '1st', label: t.dueDateFirstOfMonth, value: nextFirstOfMonthDateString() },
+    ],
+    [t.dueDateFirstOfMonth, t.dueDateIn3Days, t.dueDateInWeek],
+  );
+
+  const minDate = useMemo(() => addDaysDateString(0), []);
+
   useEffect(() => {
     if (!open) return;
     setAmountRaw('');
     setComment('');
+    setDueDate(type === 'debt' ? initialDueDate ?? '' : '');
     setAmountError('');
 
     const timer = window.setTimeout(() => {
       amountInputRef.current?.focus();
     }, 60);
     return () => window.clearTimeout(timer);
-  }, [open, type]);
-
-  const handleAmountChange = (raw: string) => {
-    // Allow digits plus single dot/comma and up to 2 decimal places
-    const cleaned = raw.replace(/[^\d.,]/g, '');
-    const sepMatch = cleaned.match(/[.,]/);
-    let next = cleaned;
-    if (sepMatch && sepMatch.index !== undefined) {
-      const head = cleaned.slice(0, sepMatch.index + 1);
-      const tail = cleaned.slice(sepMatch.index + 1).replace(/[.,]/g, '').slice(0, 2);
-      next = head + tail;
-    }
-    setAmountRaw(next);
-    if (amountError) setAmountError('');
-  };
+  }, [open, type, initialDueDate]);
 
   const handleChipClick = (chip: string) => {
     triggerHapticImpact('light');
     setComment((prev) => {
       const trimmed = prev.trim();
       if (!trimmed) return chip;
-      const parts = trimmed.split(',').map((s) => s.trim()).filter(Boolean);
+      const parts = trimmed
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       if (parts.includes(chip)) {
         return parts.filter((s) => s !== chip).join(', ');
       }
@@ -94,15 +99,18 @@ export function TransactionModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const parsed = parseDecimalInput(amountRaw);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
+    const parsed = evaluateAmountExpression(amountRaw);
+    if (parsed === null || !Number.isFinite(parsed) || parsed <= 0) {
       setAmountError(t.txAmountError);
       triggerHapticNotification('error');
       amountInputRef.current?.focus();
       return;
     }
-    await onSubmit(parsed, comment.trim());
+    await onSubmit(parsed, comment.trim(), isDebt ? dueDate || null : null);
   };
+
+  const isCustomDateSelected =
+    Boolean(dueDate) && !quickDates.some((qd) => qd.value === dueDate);
 
   return (
     <ModalSheet
@@ -125,18 +133,26 @@ export function TransactionModal({
             <ArrowDownLeft className="h-4 w-4" aria-hidden="true" />
           )}
         </span>
-        <span className="font-medium text-[var(--text)]">{customerName}</span>
+        <span className="truncate font-medium text-[var(--text)]">{customerName}</span>
         <span>·</span>
-        <span className="tabular-nums">{formatSomoni(customerBalance, lang)}</span>
+        <span className="shrink-0 tabular-nums">{formatSomoni(customerBalance, lang)}</span>
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor={amountId} className="text-sm font-semibold text-[var(--text)]">
-              {t.txAmountLabel}
-            </label>
-            {!isDebt && customerBalance > 0 && (
+        <AmountInputWithCalc
+          inputRef={amountInputRef}
+          label={t.txAmountLabel}
+          value={amountRaw}
+          onChange={(next) => {
+            setAmountRaw(next);
+            if (amountError) setAmountError('');
+          }}
+          lang={lang}
+          accentTone={isDebt ? 'danger' : 'success'}
+          error={amountError}
+          placeholder={t.txAmountPlaceholder}
+          rightAction={
+            !isDebt && customerBalance > 0 ? (
               <button
                 type="button"
                 onClick={handleFillFullDebt}
@@ -144,49 +160,86 @@ export function TransactionModal({
               >
                 {t.txFillFullDebt(formatAmountNumber(customerBalance))}
               </button>
-            )}
-          </div>
+            ) : undefined
+          }
+        />
 
-          <div
-            className={`relative flex items-center rounded-2xl border-2 bg-[var(--surface-subtle)] px-4 transition-colors ${
-              amountError
-                ? 'border-[var(--danger)]'
-                : isDebt
-                  ? 'focus-within:border-[var(--danger)] border-transparent'
-                  : 'focus-within:border-[var(--success)] border-transparent'
-            }`}
-          >
-            <input
-              ref={amountInputRef}
-              id={amountId}
-              name="amount"
-              type="text"
-              inputMode="decimal"
-              enterKeyHint="done"
-              autoFocus
-              autoComplete="off"
-              placeholder={t.txAmountPlaceholder}
-              value={amountRaw}
-              onChange={(e) => handleAmountChange(e.target.value)}
-              aria-invalid={amountError ? 'true' : undefined}
-              aria-describedby={amountError ? amountErrorId : undefined}
-              className="w-full min-h-[68px] bg-transparent text-center text-4xl font-extrabold tracking-tight text-[var(--text)] tabular-nums placeholder:text-[var(--text-muted)]/40 focus:outline-none"
-            />
-            <span className="ml-2 shrink-0 text-xl font-bold text-[var(--text-muted)]">
-              {t.currencyShort}
-            </span>
-          </div>
+        {/* Promised Due Date ("До зарплаты / То маош") — Debt only */}
+        {isDebt && (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                {t.dueDateLabel}
+              </span>
+              {dueDate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHapticImpact('light');
+                    setDueDate('');
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
+                >
+                  <span>{formatDueDateLabel(dueDate, lang)}</span>
+                  <X className="h-3 w-3" aria-hidden="true" />
+                  <span className="sr-only">{t.dueDateClear}</span>
+                </button>
+              )}
+            </div>
 
-          {amountError && (
-            <p
-              id={amountErrorId}
-              role="alert"
-              className="text-sm font-medium text-[var(--danger-ink)]"
-            >
-              {amountError}
-            </p>
-          )}
-        </div>
+            <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
+              {quickDates.map((qd) => {
+                const active = dueDate === qd.value;
+                return (
+                  <button
+                    key={qd.key}
+                    type="button"
+                    onClick={() => {
+                      triggerHapticImpact('light');
+                      setDueDate(active ? '' : qd.value);
+                    }}
+                    aria-pressed={active}
+                    className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors active:scale-95 ${
+                      active
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                        : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
+                    }`}
+                  >
+                    {active && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                    {qd.label}
+                  </button>
+                );
+              })}
+
+              <label
+                htmlFor={customDateId}
+                className={`relative inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors active:scale-95 ${
+                  isCustomDateSelected
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                    : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
+                }`}
+              >
+                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {isCustomDateSelected ? formatDueDateLabel(dueDate, lang) : t.dueDatePickCustom}
+                </span>
+                <input
+                  id={customDateId}
+                  type="date"
+                  min={minDate}
+                  value={dueDate}
+                  onChange={(e) => {
+                    triggerHapticImpact('light');
+                    setDueDate(e.target.value);
+                  }}
+                  aria-label={t.dueDatePickCustom}
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                />
+              </label>
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-col gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
@@ -206,7 +259,7 @@ export function TransactionModal({
                   aria-pressed={isActive}
                   className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors active:scale-95 ${
                     isActive
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
                       : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
                   }`}
                 >

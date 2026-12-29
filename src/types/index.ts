@@ -1,8 +1,10 @@
 export type Language = 'tg' | 'ru';
 
+export type UserRole = 'owner' | 'seller';
+
 export type TransactionType = 'debt' | 'payment';
 
-export type CustomerFilter = 'all' | 'debt' | 'overdue' | 'paid';
+export type CustomerFilter = 'all' | 'debt' | 'due_today' | 'overdue' | 'paid';
 
 export type MainTab = 'debts' | 'cashbox' | 'procurement' | 'reports';
 
@@ -37,6 +39,8 @@ export interface Shop {
   name: string;
   phone?: string | null;
   language: Language;
+  owner_pin_hash?: string | null;
+  privacy_mode_default?: boolean;
   created_at: string;
 }
 
@@ -47,6 +51,7 @@ export interface Customer {
   phone: string;
   balance: number;
   credit_limit: number | null;
+  due_date: string | null;
   notes: string;
   updated_at: string;
   created_at: string;
@@ -63,7 +68,10 @@ export interface Transaction {
   type: TransactionType;
   amount: number;
   comment: string;
+  created_by_role: UserRole;
   created_at: string;
+  /** True when waiting in offline queue to sync to Supabase */
+  pending_sync?: boolean;
 }
 
 export interface CreateCustomerInput {
@@ -71,6 +79,7 @@ export interface CreateCustomerInput {
   phone?: string;
   notes?: string;
   credit_limit?: number | null;
+  due_date?: string | null;
   initialDebt?: number;
 }
 
@@ -79,6 +88,7 @@ export interface UpdateCustomerInput {
   phone?: string;
   notes?: string;
   credit_limit?: number | null;
+  due_date?: string | null;
 }
 
 export interface CreateTransactionInput {
@@ -86,6 +96,8 @@ export interface CreateTransactionInput {
   type: TransactionType;
   amount: number;
   comment?: string;
+  created_by_role?: UserRole;
+  due_date?: string | null;
 }
 
 export interface CashEntry {
@@ -97,6 +109,7 @@ export interface CashEntry {
   amount: number;
   comment: string;
   created_at: string;
+  pending_sync?: boolean;
 }
 
 export interface CreateCashEntryInput {

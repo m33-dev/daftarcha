@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { useSecurity } from '../context/SecurityContext';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact } from '../lib/telegram';
 import type {
@@ -45,6 +46,7 @@ export function SupplierDetailPage({
   onDeleteTransaction,
 }: SupplierDetailPageProps) {
   const t = translations[language];
+  const { isSeller, privacyMode } = useSecurity();
   const [txToDelete, setTxToDelete] = useState<SupplierTransaction | null>(null);
   const [confirmDeleteSupplier, setConfirmDeleteSupplier] = useState(false);
 
@@ -63,7 +65,7 @@ export function SupplierDetailPage({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[var(--accent)] px-5 text-sm font-bold text-[var(--accent-text)]"
+          className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[var(--color-accent)] px-5 text-sm font-bold text-[var(--accent-text)]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {t.backToSuppliers}
@@ -120,7 +122,7 @@ export function SupplierDetailPage({
           <a
             href={telHref}
             aria-label={t.callPhoneAria(formattedPhone)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--accent)] tabular-nums shadow-sm transition-colors hover:bg-[var(--accent-soft)] active:scale-95"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--color-accent)] tabular-nums shadow-sm transition-colors hover:bg-[var(--color-accent-soft)] active:scale-95"
           >
             <Phone className="h-4 w-4" aria-hidden="true" />
             <span>{formattedPhone}</span>
@@ -138,7 +140,7 @@ export function SupplierDetailPage({
             hasDebt ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
           }`}
         >
-          {formatSomoni(Math.abs(supplier.balance), language)}
+          {privacyMode ? t.maskedAmount : formatSomoni(Math.abs(supplier.balance), language)}
         </p>
         {!hasDebt && (
           <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--success-soft)] px-3 py-1 text-xs font-semibold text-[var(--success-ink)]">
@@ -232,21 +234,24 @@ export function SupplierDetailPage({
                       isGoods ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
                     }`}
                   >
-                    {isGoods ? '+' : '−'}
-                    {formatSomoni(tx.amount, language)}
+                    {privacyMode
+                      ? t.maskedAmount
+                      : `${isGoods ? '+' : '−'}${formatSomoni(tx.amount, language)}`}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHapticImpact('light');
-                      setTxToDelete(tx);
-                    }}
-                    aria-label={t.txDeleteAria}
-                    className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] active:scale-95"
-                  >
-                    <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
-                  </button>
+                  {!isSeller && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHapticImpact('light');
+                        setTxToDelete(tx);
+                      }}
+                      aria-label={t.txDeleteAria}
+                      className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] active:scale-95"
+                    >
+                      <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -254,20 +259,22 @@ export function SupplierDetailPage({
         )}
       </section>
 
-      {/* Delete Supplier */}
-      <div className="mt-7 flex justify-center">
-        <button
-          type="button"
-          onClick={() => {
-            triggerHapticImpact('light');
-            setConfirmDeleteSupplier(true);
-          }}
-          className="inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 text-sm font-semibold text-[var(--danger-ink)] transition-colors hover:bg-[var(--danger-soft)] active:scale-95"
-        >
-          <Trash2 className="h-4 w-4" aria-hidden="true" />
-          <span>{t.supplierDeleteBtn}</span>
-        </button>
-      </div>
+      {/* Delete Supplier (Owner only) */}
+      {!isSeller && (
+        <div className="mt-7 flex justify-center">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHapticImpact('light');
+              setConfirmDeleteSupplier(true);
+            }}
+            className="inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 text-sm font-semibold text-[var(--danger-ink)] transition-colors hover:bg-[var(--danger-soft)] active:scale-95"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            <span>{t.supplierDeleteBtn}</span>
+          </button>
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(txToDelete)}

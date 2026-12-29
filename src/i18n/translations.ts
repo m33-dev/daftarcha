@@ -290,9 +290,83 @@ export interface TranslationDict {
 
   // Relative dates & weekdays
   today: string;
+  tomorrow: string;
   yesterday: string;
   monthsShort: string[];
   weekdaysShort: string[];
+
+  // v3.0: Privacy Mode & Roles / PIN Security
+  privacyHideAria: string;
+  privacyShowAria: string;
+  maskedAmount: string;
+  roleOwner: string;
+  roleSeller: string;
+  roleSellerTag: string;
+  switchToSellerBtn: string;
+  switchToOwnerBtn: string;
+  enterOwnerPinBtn: string;
+  securitySectionTitle: string;
+  securitySectionHint: string;
+  securityPinEnabled: string;
+  securityPinDisabled: string;
+  securitySetPinBtn: string;
+  securityChangePinBtn: string;
+  securityRemovePinBtn: string;
+  securityPrivacyDefaultLabel: string;
+  securityPrivacyDefaultHint: string;
+  securitySellerBannerTitle: string;
+  securitySellerBannerHint: string;
+  reportsLockedTitle: string;
+  reportsLockedDesc: string;
+  pinSetupTitle: string;
+  pinConfirmTitle: string;
+  pinUnlockTitle: string;
+  pinDisableTitle: string;
+  pinEnterHint: string;
+  pinConfirmHint: string;
+  pinMismatchError: string;
+  pinWrongError: string;
+  pinSetSuccessToast: string;
+  pinRemovedToast: string;
+  switchedToSellerToast: string;
+  switchedToOwnerToast: string;
+
+  // v3.0: Receipt PNG Generator
+  btnSendReceipt: string;
+  receiptModalTitle: string;
+  receiptTitleBanner: string;
+  receiptCustomerLabel: string;
+  receiptBalanceLabel: string;
+  receiptLastOpsTitle: string;
+  receiptNoOps: string;
+  receiptFooterThanks: string;
+  receiptShareBtn: string;
+  receiptDownloadBtn: string;
+  receiptDownloadedToast: string;
+  receiptSharedToast: string;
+
+  // v3.0: Promised Due Date ("До зарплаты / То маош")
+  dueDateLabel: string;
+  dueDateIn3Days: string;
+  dueDateInWeek: string;
+  dueDateFirstOfMonth: string;
+  dueDatePickCustom: string;
+  dueDateClear: string;
+  dueDateChipPrefix: (dateLabel: string) => string;
+  dueTodayBannerTitle: (amount: string, count: number) => string;
+  dueTodayBannerHint: string;
+  dueTodayFilterActive: string;
+  filterDueToday: string;
+
+  // v3.0: Built-in Calculator
+  calcPreviewPrefix: string;
+
+  // v3.0: Offline Status & Queue
+  offlineBannerText: string;
+  offlinePendingCount: (count: number) => string;
+  offlineSyncingText: string;
+  offlineSyncedToast: string;
+  pendingSyncTag: string;
 
   // Reminders
   reminderDebtTemplate: (name: string, shop: string, amount: string) => string;
@@ -625,9 +699,78 @@ export const translations: Record<Language, TranslationDict> = {
     settingsResetDemoDone: 'Маълумоти намунавӣ барқарор шуд',
 
     today: 'Имрӯз',
+    tomorrow: 'Фардо',
     yesterday: 'Дирӯз',
     monthsShort: ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'],
     weekdaysShort: ['Якш', 'Дшб', 'Сшб', 'Чшб', 'Пшб', 'Ҷум', 'Шнб'],
+
+    privacyHideAria: 'Пинҳон кардани маблағҳо',
+    privacyShowAria: 'Нишон додани маблағҳо',
+    maskedAmount: '•••• с.',
+    roleOwner: 'Соҳибкор',
+    roleSeller: 'Фурӯшанда',
+    roleSellerTag: 'Фурӯшанда',
+    switchToSellerBtn: 'Режими фурӯшанда',
+    switchToOwnerBtn: 'Бозгашт ба соҳибкор',
+    enterOwnerPinBtn: 'PIN-и соҳибкорро ворид кунед',
+    securitySectionTitle: 'Амният ва дастрасӣ',
+    securitySectionHint: 'PIN-код барои ҳифзи ҳисобот, танзимот ва интиқоли баст ба фурӯшанда.',
+    securityPinEnabled: 'PIN фаъол аст',
+    securityPinDisabled: 'PIN насб нашудааст',
+    securitySetPinBtn: 'Насб кардани PIN-код (4 рақам)',
+    securityChangePinBtn: 'Иваз кардани PIN',
+    securityRemovePinBtn: 'Хомӯш кардани PIN',
+    securityPrivacyDefaultLabel: 'Пинҳонкунии маблағҳо бо нобаёнӣ',
+    securityPrivacyDefaultHint: 'Ҳангоми кушодани барнома маблағҳои умумӣ пӯшида мемонанд.',
+    securitySellerBannerTitle: 'Режими фурӯшанда фаъол аст',
+    securitySellerBannerHint: 'Тағйири номи мағоза, содирот ва несткунии сабтҳо танҳо барои соҳибкор дастрас аст.',
+    reportsLockedTitle: 'Ҳисобот танҳо барои соҳибкор',
+    reportsLockedDesc: 'Дар режими фурӯшанда дидани фоида ва ҳисоботи умумӣ баста аст. Барои кушодан PIN-коди соҳибкорро ворид кунед.',
+    pinSetupTitle: 'PIN-коди нав (4 рақам)',
+    pinConfirmTitle: 'PIN-кодро такрор кунед',
+    pinUnlockTitle: 'PIN-и соҳибкор',
+    pinDisableTitle: 'Тасдиқи хомӯшкунии PIN',
+    pinEnterHint: '4 рақамро ворид кунед',
+    pinConfirmHint: 'Барои тасдиқ бори дигар ворид кунед',
+    pinMismatchError: 'PIN-кодҳо мувофиқат накарданд. Дубора санҷед.',
+    pinWrongError: 'PIN-код нодуруст аст',
+    pinSetSuccessToast: 'PIN-коди соҳибкор насб шуд',
+    pinRemovedToast: 'PIN-код хомӯш карда шуд',
+    switchedToSellerToast: 'Баст ба фурӯшанда гузашт',
+    switchedToOwnerToast: 'Режими соҳибкор кушода шуд',
+
+    btnSendReceipt: 'Расид фиристодан',
+    receiptModalTitle: 'Расид (Чек)',
+    receiptTitleBanner: 'РАСИД',
+    receiptCustomerLabel: 'Мизоҷ',
+    receiptBalanceLabel: 'Бақияи ҷории қарз',
+    receiptLastOpsTitle: 'Охирин 5 амалиёт',
+    receiptNoOps: 'Ҳанӯз амалиёте нест',
+    receiptFooterThanks: 'Ташаккур барои боварӣ! • Daftarcha',
+    receiptShareBtn: 'Фиристодан',
+    receiptDownloadBtn: 'Боргирӣ (PNG)',
+    receiptDownloadedToast: 'Расид (PNG) боргирӣ шуд',
+    receiptSharedToast: 'Расид барои ирсол омода шуд',
+
+    dueDateLabel: 'Санаи ваъдаи бозгашт (ихтиёрӣ)',
+    dueDateIn3Days: 'Пас аз 3 рӯз',
+    dueDateInWeek: 'Пас аз 1 ҳафта',
+    dueDateFirstOfMonth: '1-уми моҳ',
+    dueDatePickCustom: 'Интихоби сана',
+    dueDateClear: 'Тоза',
+    dueDateChipPrefix: (dateLabel) => `То ${dateLabel}`,
+    dueTodayBannerTitle: (amount, count) => `Имрӯз бояд баргардонанд: ${amount} (${count} наф.)`,
+    dueTodayBannerHint: 'Барои дидани рӯйхат ва фиристодани ёдоварӣ пахш кунед',
+    dueTodayFilterActive: 'Танҳо бозгаштҳои имрӯза нишон дода мешаванд',
+    filterDueToday: 'Имрӯз',
+
+    calcPreviewPrefix: '=',
+
+    offlineBannerText: 'Реҷаи офлайн • Маълумот баъдтар нигоҳ дошта мешавад',
+    offlinePendingCount: (count) => `Дар навбат: ${count}`,
+    offlineSyncingText: 'Ҳамоҳангсозӣ бо сервер...',
+    offlineSyncedToast: 'Ҳамоҳанг шуд',
+    pendingSyncTag: 'Офлайн',
 
     reminderDebtTemplate: (name, shop, amount) =>
       `Ассалому алайкум, ${name}! Аз мағозаи «${shop}» хотиррасон мекунем: бақияи қарзи шумо ${amount} сомонӣ мебошад. Ташаккур!`,
@@ -958,9 +1101,78 @@ export const translations: Record<Language, TranslationDict> = {
     settingsResetDemoDone: 'Тестовые данные восстановлены',
 
     today: 'Сегодня',
+    tomorrow: 'Завтра',
     yesterday: 'Вчера',
     monthsShort: ['янв.', 'фев.', 'мар.', 'апр.', 'мая', 'июн.', 'июл.', 'авг.', 'сен.', 'окт.', 'ноя.', 'дек.'],
     weekdaysShort: ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
+
+    privacyHideAria: 'Скрыть суммы',
+    privacyShowAria: 'Показать суммы',
+    maskedAmount: '•••• с.',
+    roleOwner: 'Владелец',
+    roleSeller: 'Продавец',
+    roleSellerTag: 'Продавец',
+    switchToSellerBtn: 'Передать смену продавцу',
+    switchToOwnerBtn: 'Режим владельца',
+    enterOwnerPinBtn: 'Ввести PIN владельца',
+    securitySectionTitle: 'Безопасность и доступ',
+    securitySectionHint: '4-значный PIN защищает отчеты, настройки, экспорт и позволяет передать смену продавцу.',
+    securityPinEnabled: 'PIN установлен',
+    securityPinDisabled: 'PIN не задан',
+    securitySetPinBtn: 'Установить PIN-код (4 цифры)',
+    securityChangePinBtn: 'Изменить PIN',
+    securityRemovePinBtn: 'Отключить PIN',
+    securityPrivacyDefaultLabel: 'Скрывать суммы по умолчанию',
+    securityPrivacyDefaultHint: 'При открытии приложения крупные суммы будут скрыты от покупателей.',
+    securitySellerBannerTitle: 'Активен режим продавца',
+    securitySellerBannerHint: 'Изменение названия магазина, экспорт базы и удаление записей доступны только владельцу.',
+    reportsLockedTitle: 'Отчеты доступны только владельцу',
+    reportsLockedDesc: 'В режиме продавца финансовая аналитика и прибыль скрыты. Введите PIN-код владельца, чтобы открыть раздел.',
+    pinSetupTitle: 'Задайте PIN-код (4 цифры)',
+    pinConfirmTitle: 'Подтвердите PIN-код',
+    pinUnlockTitle: 'PIN владельца',
+    pinDisableTitle: 'Введите PIN для отключения',
+    pinEnterHint: 'Введите 4 цифры',
+    pinConfirmHint: 'Введите PIN ещё раз для подтверждения',
+    pinMismatchError: 'PIN-коды не совпали. Попробуйте снова.',
+    pinWrongError: 'Неверный PIN-код',
+    pinSetSuccessToast: 'PIN-код владельца установлен',
+    pinRemovedToast: 'PIN-код отключён',
+    switchedToSellerToast: 'Смена передана продавцу',
+    switchedToOwnerToast: 'Режим владельца активирован',
+
+    btnSendReceipt: 'Отправить чек',
+    receiptModalTitle: 'Чек клиента (Расид)',
+    receiptTitleBanner: 'ЧЕК • РАСИД',
+    receiptCustomerLabel: 'Клиент',
+    receiptBalanceLabel: 'Текущий остаток долга',
+    receiptLastOpsTitle: 'Последние 5 операций',
+    receiptNoOps: 'Операций пока нет',
+    receiptFooterThanks: 'Спасибо за доверие! • Daftarcha',
+    receiptShareBtn: 'Поделиться',
+    receiptDownloadBtn: 'Скачать PNG',
+    receiptDownloadedToast: 'Чек (PNG) скачан',
+    receiptSharedToast: 'Чек отправлен',
+
+    dueDateLabel: 'Дата возврата (необязательно)',
+    dueDateIn3Days: 'Через 3 дня',
+    dueDateInWeek: 'Через неделю',
+    dueDateFirstOfMonth: '1-го числа',
+    dueDatePickCustom: 'Выбрать дату',
+    dueDateClear: 'Сбросить',
+    dueDateChipPrefix: (dateLabel) => `До ${dateLabel}`,
+    dueTodayBannerTitle: (amount, count) => `Сегодня должны вернуть: ${amount} (${count} чел.)`,
+    dueTodayBannerHint: 'Нажмите, чтобы отфильтровать и отправить напоминание или чек',
+    dueTodayFilterActive: 'Показаны только клиенты с возвратом на сегодня',
+    filterDueToday: 'Сегодня',
+
+    calcPreviewPrefix: '=',
+
+    offlineBannerText: 'Офлайн-режим • Данные сохранятся позже',
+    offlinePendingCount: (count) => `В очереди: ${count}`,
+    offlineSyncingText: 'Синхронизация с сервером...',
+    offlineSyncedToast: 'Синхронизировано',
+    pendingSyncTag: 'Офлайн',
 
     reminderDebtTemplate: (name, shop, amount) =>
       `Ассалому алайкум, ${name}! Напоминаем из магазина «${shop}»: ваш текущий баланс составляет ${amount} сомони. Спасибо!`,

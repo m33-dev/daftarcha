@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Banknote, Check, QrCode } from 'lucide-react';
-import { parseDecimalInput, translations } from '../i18n/translations';
+import { translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type {
   CashCategory,
@@ -9,6 +9,8 @@ import type {
   Language,
   PaymentMethod,
 } from '../types';
+import { evaluateAmountExpression } from '../utils/calcExpression';
+import { AmountInputWithCalc } from './AmountInputWithCalc';
 import { ModalSheet } from './ModalSheet';
 
 interface CashEntryModalProps {
@@ -39,8 +41,6 @@ export function CashEntryModal({
   onSubmit,
 }: CashEntryModalProps) {
   const t = translations[lang];
-  const amountId = useId();
-  const amountErrId = useId();
   const commentId = useId();
   const amountRef = useRef<HTMLInputElement>(null);
 
@@ -64,23 +64,10 @@ export function CashEntryModal({
     return () => window.clearTimeout(timer);
   }, [open, type]);
 
-  const handleAmountChange = (raw: string) => {
-    const cleaned = raw.replace(/[^\d.,]/g, '');
-    const sepMatch = cleaned.match(/[.,]/);
-    let next = cleaned;
-    if (sepMatch && sepMatch.index !== undefined) {
-      const head = cleaned.slice(0, sepMatch.index + 1);
-      const tail = cleaned.slice(sepMatch.index + 1).replace(/[.,]/g, '').slice(0, 2);
-      next = head + tail;
-    }
-    setAmountRaw(next);
-    if (amountError) setAmountError('');
-  };
-
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const parsed = parseDecimalInput(amountRaw);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
+    const parsed = evaluateAmountExpression(amountRaw);
+    if (parsed === null || !Number.isFinite(parsed) || parsed <= 0) {
       setAmountError(t.txAmountError);
       triggerHapticNotification('error');
       amountRef.current?.focus();
@@ -104,46 +91,20 @@ export function CashEntryModal({
       closeLabel={t.close}
     >
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-        {/* Amount */}
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={amountId} className="text-sm font-semibold text-[var(--text)]">
-            {t.txAmountLabel}
-          </label>
-          <div
-            className={`relative flex items-center rounded-2xl border-2 bg-[var(--surface-subtle)] px-4 transition-colors ${
-              amountError
-                ? 'border-[var(--danger)]'
-                : isIncome
-                  ? 'border-transparent focus-within:border-[var(--success)]'
-                  : 'border-transparent focus-within:border-[var(--danger)]'
-            }`}
-          >
-            <input
-              ref={amountRef}
-              id={amountId}
-              name="cash_amount"
-              type="text"
-              inputMode="decimal"
-              enterKeyHint="done"
-              autoFocus
-              autoComplete="off"
-              placeholder={t.txAmountPlaceholder}
-              value={amountRaw}
-              onChange={(e) => handleAmountChange(e.target.value)}
-              aria-invalid={amountError ? 'true' : undefined}
-              aria-describedby={amountError ? amountErrId : undefined}
-              className="min-h-[64px] w-full bg-transparent text-center text-4xl font-extrabold tracking-tight text-[var(--text)] tabular-nums placeholder:text-[var(--text-muted)]/40 focus:outline-none"
-            />
-            <span className="ml-2 shrink-0 text-xl font-bold text-[var(--text-muted)]">
-              {t.currencyShort}
-            </span>
-          </div>
-          {amountError && (
-            <p id={amountErrId} role="alert" className="text-sm font-medium text-[var(--danger-ink)]">
-              {amountError}
-            </p>
-          )}
-        </div>
+        {/* Amount with Built-in Calculator */}
+        <AmountInputWithCalc
+          inputRef={amountRef}
+          label={t.txAmountLabel}
+          value={amountRaw}
+          onChange={(next) => {
+            setAmountRaw(next);
+            if (amountError) setAmountError('');
+          }}
+          lang={lang}
+          accentTone={isIncome ? 'success' : 'danger'}
+          error={amountError}
+          placeholder={t.txAmountPlaceholder}
+        />
 
         {/* Payment Method */}
         <div className="flex flex-col gap-1.5">

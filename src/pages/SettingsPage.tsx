@@ -4,17 +4,28 @@ import {
   Check,
   Database,
   Download,
+  EyeOff,
   Globe,
+  KeyRound,
+  Lock,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
   Store,
+  UserCheck,
 } from 'lucide-react';
 import { AppearanceSettings } from '../components/AppearanceSettings';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LanguageSwitch } from '../components/LanguageSwitch';
+import type { PinModalMode } from '../components/PinModal';
+import { useSecurity } from '../context/SecurityContext';
 import { translations } from '../i18n/translations';
 import { IS_DEMO_MODE } from '../lib/supabase';
-import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
+import {
+  triggerHapticImpact,
+  triggerHapticNotification,
+  triggerHapticSelection,
+} from '../lib/telegram';
 import type { Customer, Language, Shop } from '../types';
 import { downloadCustomersCsv } from '../utils/exportCsv';
 
@@ -27,6 +38,9 @@ interface SettingsPageProps {
   onLanguageChange: (lang: Language) => void;
   onUpdateShopName: (name: string) => Promise<void>;
   onResetDemo: () => Promise<void>;
+  onOpenPinModal: (mode: PinModalMode) => void;
+  onSwitchToSeller: () => void;
+  onTogglePrivacyDefault: (enabled: boolean) => Promise<void>;
   onNotify: (message: string) => void;
 }
 
@@ -39,9 +53,13 @@ export function SettingsPage({
   onLanguageChange,
   onUpdateShopName,
   onResetDemo,
+  onOpenPinModal,
+  onSwitchToSeller,
+  onTogglePrivacyDefault,
   onNotify,
 }: SettingsPageProps) {
   const t = translations[language];
+  const { hasPin, isSeller } = useSecurity();
   const shopNameId = useId();
   const shopNameErrId = useId();
 
@@ -76,6 +94,8 @@ export function SettingsPage({
     onNotify(t.settingsBackupDone(customers.length));
   };
 
+  const privacyDefaultOn = Boolean(shop.privacy_mode_default);
+
   return (
     <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-10 safe-top">
       <header className="mb-5 flex items-center gap-3">
@@ -96,13 +116,178 @@ export function SettingsPage({
       </header>
 
       <main className="flex flex-col gap-4">
+        {/* Security & Access (Owner / Seller PIN & Privacy Mode) */}
+        <section className="app-card rounded-3xl p-5">
+          <div className="mb-3.5 flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span
+                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                  isSeller
+                    ? 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300'
+                    : 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                }`}
+              >
+                {isSeller ? (
+                  <Lock className="h-4.5 w-4.5" aria-hidden="true" />
+                ) : (
+                  <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
+                )}
+              </span>
+              <div>
+                <h2 className="text-sm font-bold text-[var(--text)]">
+                  {t.securitySectionTitle}
+                </h2>
+                <p className="text-xs text-[var(--text-muted)]">{t.securitySectionHint}</p>
+              </div>
+            </div>
+
+            <span
+              className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                isSeller
+                  ? 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300'
+                  : 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+              }`}
+            >
+              {isSeller ? t.roleSeller : t.roleOwner}
+            </span>
+          </div>
+
+          {isSeller ? (
+            <div className="flex flex-col gap-3">
+              <div className="rounded-2xl border border-amber-500/30 bg-[var(--warning-soft)] p-3.5">
+                <p className="text-sm font-bold text-[var(--warning-ink)]">
+                  {t.securitySellerBannerTitle}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
+                  {t.securitySellerBannerHint}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHapticImpact('medium');
+                  onOpenPinModal('unlock');
+                }}
+                className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-accent)] px-4 text-sm font-bold text-[var(--accent-text)] shadow-sm transition-all hover:bg-[var(--accent-hover)] active:scale-[0.98]"
+              >
+                <KeyRound className="h-4.5 w-4.5" aria-hidden="true" />
+                <span>{t.enterOwnerPinBtn}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between rounded-2xl bg-[var(--surface-subtle)] px-3.5 py-2.5">
+                <span className="text-xs font-semibold text-[var(--text-muted)]">PIN</span>
+                <span
+                  className={`text-xs font-bold ${
+                    hasPin ? 'text-[var(--success-ink)]' : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  {hasPin ? t.securityPinEnabled : t.securityPinDisabled}
+                </span>
+              </div>
+
+              {!hasPin ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHapticImpact('light');
+                    onOpenPinModal('setup');
+                  }}
+                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-accent)] px-4 text-sm font-bold text-[var(--accent-text)] shadow-sm transition-all hover:bg-[var(--accent-hover)] active:scale-[0.98]"
+                >
+                  <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
+                  <span>{t.securitySetPinBtn}</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHapticImpact('medium');
+                      onSwitchToSeller();
+                    }}
+                    className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-amber-600 px-4 text-sm font-bold text-white shadow-sm transition-all hover:bg-amber-700 active:scale-[0.98]"
+                  >
+                    <UserCheck className="h-5 w-5" aria-hidden="true" />
+                    <span>{t.switchToSellerBtn}</span>
+                  </button>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHapticImpact('light');
+                        onOpenPinModal('setup');
+                      }}
+                      className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] active:scale-[0.98]"
+                    >
+                      {t.securityChangePinBtn}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHapticImpact('light');
+                        onOpenPinModal('disable');
+                      }}
+                      className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-xs font-bold text-[var(--danger-ink)] transition-colors hover:bg-[var(--danger-soft)] active:scale-[0.98]"
+                    >
+                      {t.securityRemovePinBtn}
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {/* Default Privacy Mode Toggle */}
+              <div className="mt-1 flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)]/60 p-3.5">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <EyeOff
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[var(--text)]">
+                      {t.securityPrivacyDefaultLabel}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">
+                      {t.securityPrivacyDefaultHint}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={privacyDefaultOn}
+                  aria-label={t.securityPrivacyDefaultLabel}
+                  onClick={() => {
+                    triggerHapticSelection();
+                    void onTogglePrivacyDefault(!privacyDefaultOn);
+                  }}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                    privacyDefaultOn ? 'bg-[var(--color-accent)]' : 'bg-[var(--border-strong)]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5.5 w-5.5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                      privacyDefaultOn ? 'translate-x-5.5' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
         {/* Appearance & Theme Engine */}
         <AppearanceSettings language={language} shopName={shop.name} />
 
         {/* Language */}
         <section className="app-card rounded-3xl p-5">
           <div className="mb-3 flex items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
               <Globe className="h-4.5 w-4.5" aria-hidden="true" />
             </span>
             <div>
@@ -120,86 +305,95 @@ export function SettingsPage({
           />
         </section>
 
-        {/* Shop Name */}
-        <section className="app-card rounded-3xl p-5">
-          <div className="mb-3 flex items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
-              <Store className="h-4.5 w-4.5" aria-hidden="true" />
-            </span>
-            <h2 className="text-sm font-bold text-[var(--text)]">
-              {t.settingsShopSection}
-            </h2>
-          </div>
+        {/* Owner-only Shop Settings & Backup */}
+        {!isSeller && (
+          <>
+            {/* Shop Name */}
+            <section className="app-card rounded-3xl p-5">
+              <div className="mb-3 flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
+                  <Store className="h-4.5 w-4.5" aria-hidden="true" />
+                </span>
+                <h2 className="text-sm font-bold text-[var(--text)]">
+                  {t.settingsShopSection}
+                </h2>
+              </div>
 
-          <form onSubmit={handleSaveName} noValidate className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor={shopNameId}
-                className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]"
-              >
-                {t.settingsShopNameLabel}
-              </label>
-              <input
-                id={shopNameId}
-                name="shop_name"
-                type="text"
-                maxLength={60}
-                value={shopName}
-                onChange={(e) => {
-                  setShopName(e.target.value);
-                  if (nameError) setNameError('');
-                }}
-                aria-invalid={nameError ? 'true' : undefined}
-                aria-describedby={nameError ? shopNameErrId : undefined}
-                className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[var(--text)]"
-              />
-              {nameError && (
-                <p id={shopNameErrId} role="alert" className="text-xs font-medium text-[var(--danger-ink)]">
-                  {nameError}
-                </p>
-              )}
-            </div>
+              <form onSubmit={handleSaveName} noValidate className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor={shopNameId}
+                    className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]"
+                  >
+                    {t.settingsShopNameLabel}
+                  </label>
+                  <input
+                    id={shopNameId}
+                    name="shop_name"
+                    type="text"
+                    maxLength={60}
+                    value={shopName}
+                    onChange={(e) => {
+                      setShopName(e.target.value);
+                      if (nameError) setNameError('');
+                    }}
+                    aria-invalid={nameError ? 'true' : undefined}
+                    aria-describedby={nameError ? shopNameErrId : undefined}
+                    className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[var(--text)]"
+                  />
+                  {nameError && (
+                    <p
+                      id={shopNameErrId}
+                      role="alert"
+                      className="text-xs font-medium text-[var(--danger-ink)]"
+                    >
+                      {nameError}
+                    </p>
+                  )}
+                </div>
 
-            <button
-              type="submit"
-              disabled={isSaving || shopName.trim() === shop.name}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 text-sm font-bold text-[var(--accent-text)] transition-all hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-50"
-            >
-              <Check className="h-4 w-4" aria-hidden="true" />
-              {isSaving ? t.saving : t.save}
-            </button>
-          </form>
-        </section>
+                <button
+                  type="submit"
+                  disabled={isSaving || shopName.trim() === shop.name}
+                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-accent)] px-4 text-sm font-bold text-[var(--accent-text)] transition-all hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-50"
+                >
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                  {isSaving ? t.saving : t.save}
+                </button>
+              </form>
+            </section>
 
-        {/* Backup CSV */}
-        <section className="app-card rounded-3xl p-5">
-          <div className="mb-3 flex items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--success-soft)] text-[var(--success-ink)]">
-              <Download className="h-4.5 w-4.5" aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className="text-sm font-bold text-[var(--text)]">
-                {t.settingsBackupSection}
-              </h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                {t.settingsBackupCount(customers.length)}
+            {/* Backup CSV */}
+            <section className="app-card rounded-3xl p-5">
+              <div className="mb-3 flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--success-soft)] text-[var(--success-ink)]">
+                  <Download className="h-4.5 w-4.5" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-sm font-bold text-[var(--text)]">
+                    {t.settingsBackupSection}
+                  </h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    {t.settingsBackupCount(customers.length)}
+                  </p>
+                </div>
+              </div>
+
+              <p className="mb-3.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                {t.settingsBackupHint}
               </p>
-            </div>
-          </div>
 
-          <p className="mb-3.5 text-xs leading-relaxed text-[var(--text-muted)]">
-            {t.settingsBackupHint}
-          </p>
-
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--success)] px-4 text-sm font-bold text-white transition-all hover:bg-[var(--success-hover)] active:scale-[0.98]"
-          >
-            <Download className="h-5 w-5" aria-hidden="true" />
-            <span>{t.settingsBackupBtn}</span>
-          </button>
-        </section>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--success)] px-4 text-sm font-bold text-white transition-all hover:bg-[var(--success-hover)] active:scale-[0.98]"
+              >
+                <Download className="h-5 w-5" aria-hidden="true" />
+                <span>{t.settingsBackupBtn}</span>
+              </button>
+            </section>
+          </>
+        )}
 
         {/* Connection Mode */}
         <section className="app-card rounded-3xl p-5">
@@ -238,7 +432,7 @@ export function SettingsPage({
             </div>
           </div>
 
-          {IS_DEMO_MODE && (
+          {IS_DEMO_MODE && !isSeller && (
             <button
               type="button"
               onClick={() => {

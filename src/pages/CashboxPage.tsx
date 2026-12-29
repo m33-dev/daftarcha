@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ShopHeader } from '../components/ShopHeader';
+import { useSecurity } from '../context/SecurityContext';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact } from '../lib/telegram';
 import type { CashEntry, CashEntryType, CashPeriod, Language, Shop } from '../types';
@@ -22,6 +23,7 @@ interface CashboxPageProps {
   onOpenAddEntry: (type: CashEntryType) => void;
   onDeleteEntry: (entryId: string) => Promise<boolean>;
   onOpenSettings: () => void;
+  onRequestUnlockOwner?: () => void;
 }
 
 export function CashboxPage({
@@ -32,8 +34,10 @@ export function CashboxPage({
   onOpenAddEntry,
   onDeleteEntry,
   onOpenSettings,
+  onRequestUnlockOwner,
 }: CashboxPageProps) {
   const t = translations[language];
+  const { privacyMode, isSeller } = useSecurity();
   const [period, setPeriod] = useState<CashPeriod>('today');
   const [entryToDelete, setEntryToDelete] = useState<CashEntry | null>(null);
 
@@ -57,6 +61,7 @@ export function CashboxPage({
         language={language}
         subtitle={t.cashTitle}
         onOpenSettings={onOpenSettings}
+        onRequestUnlockOwner={onRequestUnlockOwner}
       />
 
       {/* Period Toggle */}
@@ -96,14 +101,14 @@ export function CashboxPage({
         <div className="app-card rounded-2xl p-2.5 sm:p-3">
           <p className="text-[11px] font-semibold text-[var(--text-muted)]">{t.cashIncomeLabel}</p>
           <p className="mt-1 whitespace-nowrap text-[14px] font-extrabold text-[var(--success-ink)] tabular-nums sm:text-lg">
-            +{formatSomoni(summary.income, language)}
+            {privacyMode ? t.maskedAmount : `+${formatSomoni(summary.income, language)}`}
           </p>
         </div>
 
         <div className="app-card rounded-2xl p-2.5 sm:p-3">
           <p className="text-[11px] font-semibold text-[var(--text-muted)]">{t.cashExpenseLabel}</p>
           <p className="mt-1 whitespace-nowrap text-[14px] font-extrabold text-[var(--danger-ink)] tabular-nums sm:text-lg">
-            −{formatSomoni(summary.expense, language)}
+            {privacyMode ? t.maskedAmount : `−${formatSomoni(summary.expense, language)}`}
           </p>
         </div>
 
@@ -111,10 +116,12 @@ export function CashboxPage({
           <p className="text-[11px] font-semibold text-[var(--text-muted)]">{t.cashProfitLabel}</p>
           <p
             className={`mt-1 whitespace-nowrap text-[14px] font-extrabold tabular-nums sm:text-lg ${
-              summary.profit >= 0 ? 'text-[var(--accent)]' : 'text-[var(--danger-ink)]'
+              summary.profit >= 0 ? 'text-[var(--color-accent)]' : 'text-[var(--danger-ink)]'
             }`}
           >
-            {formatSomoni(summary.profit, language, summary.profit < 0)}
+            {privacyMode
+              ? t.maskedAmount
+              : formatSomoni(summary.profit, language, summary.profit < 0)}
           </p>
         </div>
       </section>
@@ -125,11 +132,13 @@ export function CashboxPage({
         <div className="flex flex-wrap items-center gap-3 tabular-nums">
           <span className="inline-flex items-center gap-1 font-bold text-[var(--text)]">
             <Banknote className="h-3.5 w-3.5 text-[var(--success-ink)]" aria-hidden="true" />
-            {t.cashMethodCash}: {formatSomoni(summary.cashIncome, language)}
+            {t.cashMethodCash}:{' '}
+            {privacyMode ? t.maskedAmount : formatSomoni(summary.cashIncome, language)}
           </span>
           <span className="inline-flex items-center gap-1 font-bold text-[var(--text)]">
-            <QrCode className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
-            {t.cashMethodQr}: {formatSomoni(summary.qrIncome, language)}
+            <QrCode className="h-3.5 w-3.5 text-[var(--color-accent)]" aria-hidden="true" />
+            {t.cashMethodQr}:{' '}
+            {privacyMode ? t.maskedAmount : formatSomoni(summary.qrIncome, language)}
           </span>
         </div>
       </div>
@@ -214,6 +223,11 @@ export function CashboxPage({
                         )}
                         {entry.payment_method === 'qr_card' ? t.cashMethodQr : t.cashMethodCash}
                       </span>
+                      {entry.pending_sync && (
+                        <span className="inline-flex items-center rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning-ink)]">
+                          {t.pendingSyncTag}
+                        </span>
+                      )}
                     </div>
                     {entry.comment && (
                       <p className="mt-0.5 text-xs text-[var(--text-muted)]">{entry.comment}</p>
@@ -228,21 +242,24 @@ export function CashboxPage({
                       isIncome ? 'text-[var(--success-ink)]' : 'text-[var(--danger-ink)]'
                     }`}
                   >
-                    {isIncome ? '+' : '−'}
-                    {formatSomoni(entry.amount, language)}
+                    {privacyMode
+                      ? t.maskedAmount
+                      : `${isIncome ? '+' : '−'}${formatSomoni(entry.amount, language)}`}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHapticImpact('light');
-                      setEntryToDelete(entry);
-                    }}
-                    aria-label={t.txDeleteAria}
-                    className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] active:scale-95"
-                  >
-                    <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
-                  </button>
+                  {!isSeller && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHapticImpact('light');
+                        setEntryToDelete(entry);
+                      }}
+                      aria-label={t.txDeleteAria}
+                      className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] active:scale-95"
+                    >
+                      <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
+                    </button>
+                  )}
                 </li>
               );
             })}

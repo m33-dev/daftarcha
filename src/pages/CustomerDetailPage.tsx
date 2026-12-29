@@ -4,6 +4,7 @@ import {
   ArrowDownLeft,
   ArrowLeft,
   ArrowUpRight,
+  Calendar,
   Check,
   CheckCircle2,
   Clock,
@@ -11,14 +12,22 @@ import {
   MessageCircle,
   Pencil,
   Phone,
+  Receipt,
   Send,
   Trash2,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ReceiptModal } from '../components/ReceiptModal';
+import { useSecurity } from '../context/SecurityContext';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
 import { openExternalUrl, triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type { Customer, Language, Shop, Transaction, TransactionType } from '../types';
-import { isCustomerOverdue, isOverCreditLimit } from '../utils/finance';
+import {
+  formatDueDateLabel,
+  isCustomerDueTodayOrPast,
+  isCustomerOverdue,
+  isOverCreditLimit,
+} from '../utils/finance';
 import {
   buildReminderText,
   buildTelegramShareUrl,
@@ -82,8 +91,10 @@ export function CustomerDetailPage({
   onCopySuccess,
 }: CustomerDetailPageProps) {
   const t = translations[language];
+  const { isSeller, privacyMode } = useSecurity();
   const [txToDelete, setTxToDelete] = useState<Transaction | null>(null);
   const [confirmDeleteCustomer, setConfirmDeleteCustomer] = useState(false);
+  const [receiptOpen, setReceiptOpen] = useState(false);
   const [justCopied, setJustCopied] = useState(false);
 
   const customerId = customer?.id;
@@ -101,7 +112,7 @@ export function CustomerDetailPage({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[var(--accent)] px-5 text-sm font-bold text-[var(--accent-text)]"
+          className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[var(--color-accent)] px-5 text-sm font-bold text-[var(--accent-text)]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {t.backToDashboard}
@@ -114,6 +125,7 @@ export function CustomerDetailPage({
   const isCredit = customer.balance < 0;
   const overLimit = isOverCreditLimit(customer);
   const overdue = isCustomerOverdue(customer);
+  const dueNow = isCustomerDueTodayOrPast(customer);
   const reminderText = buildReminderText({
     customerName: customer.name,
     shopName: shop.name,
@@ -181,7 +193,7 @@ export function CustomerDetailPage({
           <a
             href={telHref}
             aria-label={t.callPhoneAria(formattedPhone)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--accent)] tabular-nums shadow-sm transition-colors hover:bg-[var(--accent-soft)] active:scale-95"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--color-accent)] tabular-nums shadow-sm transition-colors hover:bg-[var(--color-accent-soft)] active:scale-95"
           >
             <Phone className="h-4 w-4" aria-hidden="true" />
             <span>{formattedPhone}</span>
@@ -199,11 +211,13 @@ export function CustomerDetailPage({
             hasDebt
               ? 'text-[var(--danger-ink)]'
               : isCredit
-                ? 'text-[var(--accent)]'
+                ? 'text-[var(--color-accent)]'
                 : 'text-[var(--success-ink)]'
           }`}
         >
-          {formatSomoni(Math.abs(customer.balance), language)}
+          {privacyMode
+            ? t.maskedAmount
+            : formatSomoni(Math.abs(customer.balance), language)}
         </p>
 
         <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
@@ -211,6 +225,18 @@ export function CustomerDetailPage({
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--success-soft)] px-3 py-1 text-xs font-semibold text-[var(--success-ink)]">
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               {isCredit ? t.customerCreditHint : t.customerSettledHint}
+            </span>
+          )}
+          {hasDebt && customer.due_date && (
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
+                dueNow
+                  ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                  : 'bg-[var(--surface-subtle)] text-[var(--text-muted)]'
+              }`}
+            >
+              <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {t.dueDateChipPrefix(formatDueDateLabel(customer.due_date, language))}
             </span>
           )}
           {overLimit && (
@@ -264,16 +290,14 @@ export function CustomerDetailPage({
         </div>
       </section>
 
-      {/* Reminder Section */}
+      {/* Reminder & Receipt Section */}
       <section className="app-card mb-5 rounded-3xl p-4">
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">
             {t.reminderTitle}
           </h2>
           {!formattedPhone && (
-            <span className="text-[11px] text-[var(--text-muted)]">
-              {t.noPhone}
-            </span>
+            <span className="text-[11px] text-[var(--text-muted)]">{t.noPhone}</span>
           )}
         </div>
 
@@ -288,6 +312,19 @@ export function CustomerDetailPage({
           >
             <MessageCircle className="h-5 w-5" aria-hidden="true" />
             <span>{t.btnRemindWhatsApp}</span>
+          </button>
+
+          {/* Branded PNG Receipt Generator Button */}
+          <button
+            type="button"
+            onClick={() => {
+              triggerHapticImpact('light');
+              setReceiptOpen(true);
+            }}
+            className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border border-[var(--color-accent)]/35 bg-[var(--color-accent-soft)] px-4 text-sm font-bold text-[var(--color-accent)] transition-all hover:brightness-95 active:scale-[0.98]"
+          >
+            <Receipt className="h-5 w-5" aria-hidden="true" />
+            <span>{t.btnSendReceipt}</span>
           </button>
 
           <div className="grid grid-cols-2 gap-2">
@@ -358,8 +395,20 @@ export function CustomerDetailPage({
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-[var(--text)]">
-                      {tx.comment || (isDebt ? t.txDefaultDebtComment : t.txDefaultPaymentComment)}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-semibold text-[var(--text)]">
+                        {tx.comment || (isDebt ? t.txDefaultDebtComment : t.txDefaultPaymentComment)}
+                      </span>
+                      {tx.created_by_role === 'seller' && (
+                        <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-400/20 dark:text-amber-300">
+                          {t.roleSellerTag}
+                        </span>
+                      )}
+                      {tx.pending_sync && (
+                        <span className="inline-flex items-center rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-muted)]">
+                          {t.pendingSyncTag}
+                        </span>
+                      )}
                     </div>
                     <div className="mt-0.5 text-xs text-[var(--text-muted)]">
                       {isDebt ? t.txDebtLabel : t.txPaymentLabel} ·{' '}
@@ -372,21 +421,24 @@ export function CustomerDetailPage({
                       isDebt ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
                     }`}
                   >
-                    {isDebt ? '+' : '−'}
-                    {formatSomoni(tx.amount, language)}
+                    {privacyMode
+                      ? t.maskedAmount
+                      : `${isDebt ? '+' : '−'}${formatSomoni(tx.amount, language)}`}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHapticImpact('light');
-                      setTxToDelete(tx);
-                    }}
-                    aria-label={t.txDeleteAria}
-                    className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] active:scale-95"
-                  >
-                    <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
-                  </button>
+                  {!isSeller && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHapticImpact('light');
+                        setTxToDelete(tx);
+                      }}
+                      aria-label={t.txDeleteAria}
+                      className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] active:scale-95"
+                    >
+                      <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -394,20 +446,33 @@ export function CustomerDetailPage({
         )}
       </section>
 
-      {/* Danger Zone: Delete Customer */}
-      <div className="mt-7 flex justify-center">
-        <button
-          type="button"
-          onClick={() => {
-            triggerHapticImpact('light');
-            setConfirmDeleteCustomer(true);
-          }}
-          className="inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 text-sm font-semibold text-[var(--danger-ink)] transition-colors hover:bg-[var(--danger-soft)] active:scale-95"
-        >
-          <Trash2 className="h-4 w-4" aria-hidden="true" />
-          <span>{t.customerDeleteBtn}</span>
-        </button>
-      </div>
+      {/* Danger Zone: Delete Customer (Owner only) */}
+      {!isSeller && (
+        <div className="mt-7 flex justify-center">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHapticImpact('light');
+              setConfirmDeleteCustomer(true);
+            }}
+            className="inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 text-sm font-semibold text-[var(--danger-ink)] transition-colors hover:bg-[var(--danger-soft)] active:scale-95"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            <span>{t.customerDeleteBtn}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Branded Receipt PNG Preview Modal */}
+      <ReceiptModal
+        open={receiptOpen}
+        shopName={shop.name}
+        customer={customer}
+        transactions={transactions}
+        lang={language}
+        onClose={() => setReceiptOpen(false)}
+        onNotify={onCopySuccess}
+      />
 
       {/* Confirm Delete Transaction */}
       <ConfirmDialog

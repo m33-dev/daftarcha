@@ -1,21 +1,32 @@
-import { Settings } from 'lucide-react';
+import { Eye, EyeOff, Lock, Settings } from 'lucide-react';
+import { useSecurity } from '../context/SecurityContext';
 import { translations } from '../i18n/translations';
 import { IS_DEMO_MODE } from '../lib/supabase';
-import { triggerHapticImpact } from '../lib/telegram';
+import { triggerHapticImpact, triggerHapticSelection } from '../lib/telegram';
 import type { Language, Shop } from '../types';
 
 interface ShopHeaderProps {
   shop: Shop;
   language: Language;
   subtitle?: string;
+  showPrivacyToggle?: boolean;
   onOpenSettings: () => void;
+  onRequestUnlockOwner?: () => void;
 }
 
-export function ShopHeader({ shop, language, subtitle, onOpenSettings }: ShopHeaderProps) {
+export function ShopHeader({
+  shop,
+  language,
+  subtitle,
+  showPrivacyToggle = true,
+  onOpenSettings,
+  onRequestUnlockOwner,
+}: ShopHeaderProps) {
   const t = translations[language];
+  const { privacyMode, togglePrivacyMode, isSeller } = useSecurity();
 
   return (
-    <header className="mb-4 flex items-center justify-between gap-3">
+    <header className="mb-4 flex items-center justify-between gap-2.5">
       <div className="flex min-w-0 items-center gap-2.5">
         <img
           src="/icon.svg"
@@ -26,10 +37,10 @@ export function ShopHeader({ shop, language, subtitle, onOpenSettings }: ShopHea
           aria-hidden="true"
         />
         <div className="min-w-0">
-          <h1 className="text-lg font-extrabold leading-tight tracking-tight text-[var(--text)]">
+          <h1 className="truncate text-lg font-extrabold leading-tight tracking-tight text-[var(--text)]">
             {subtitle ?? shop.name}
           </h1>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="truncate text-xs font-medium text-[var(--text-muted)]">
               {subtitle ? shop.name : t.appName}
             </span>
@@ -42,21 +53,60 @@ export function ShopHeader({ shop, language, subtitle, onOpenSettings }: ShopHea
             >
               {IS_DEMO_MODE ? t.demoBadge : t.onlineBadge}
             </span>
+            {isSeller && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHapticImpact('light');
+                  onRequestUnlockOwner?.();
+                }}
+                aria-label={t.enterOwnerPinBtn}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 transition-transform active:scale-95 dark:bg-amber-400/20 dark:text-amber-300"
+              >
+                <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                {t.roleSeller}
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={() => {
-          triggerHapticImpact('light');
-          onOpenSettings();
-        }}
-        aria-label={t.openSettings}
-        className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition-colors hover:bg-[var(--surface-subtle)] active:scale-95"
-      >
-        <Settings className="h-5 w-5" aria-hidden="true" />
-      </button>
+      <div className="flex shrink-0 items-center gap-2">
+        {showPrivacyToggle && (
+          <button
+            type="button"
+            onClick={() => {
+              triggerHapticSelection();
+              togglePrivacyMode();
+            }}
+            aria-label={privacyMode ? t.privacyShowAria : t.privacyHideAria}
+            aria-pressed={privacyMode}
+            className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border shadow-sm transition-all active:scale-95 ${
+              privacyMode
+                ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
+            }`}
+          >
+            {privacyMode ? (
+              <EyeOff className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Eye className="h-5 w-5" aria-hidden="true" />
+            )}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            triggerHapticImpact('light');
+            onOpenSettings();
+          }}
+          aria-label={t.openSettings}
+          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition-colors hover:bg-[var(--surface-subtle)] active:scale-95"
+        >
+          <Settings className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
     </header>
   );
 }

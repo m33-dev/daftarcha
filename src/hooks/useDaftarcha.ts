@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSecurity } from '../context/SecurityContext';
 import { formatSomoni, translations } from '../i18n/translations';
+import { IS_DEMO_MODE } from '../lib/supabase';
 import { getTelegramUser, triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import * as storage from '../services/storage';
 import type {
@@ -20,6 +22,8 @@ import type {
   UpdateCustomerInput,
   UpdateSupplierInput,
 } from '../types';
+import { roundMoney } from '../utils/finance';
+import { useNetworkStatus } from './useNetworkStatus';
 
 const LANG_STORAGE_KEY = 'daftarcha_lang';
 
@@ -55,6 +59,9 @@ function sortShoppingItems(items: ShoppingItem[]): ShoppingItem[] {
 }
 
 export function useDaftarcha() {
+  const isOnline = useNetworkStatus();
+  const { role, hydrateFromShop } = useSecurity();
+
   const [shop, setShop] = useState<Shop | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [transactionsByCustomer, setTransactionsByCustomer] = useState<
@@ -70,6 +77,10 @@ export function useDaftarcha() {
   const [language, setLanguageState] = useState<Language>(readInitialLanguage);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(() =>
+    storage.getOfflineQueueCount(),
+  );
   const [error, setError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -121,6 +132,7 @@ export function useDaftarcha() {
       if (existingShop) {
         setShop(existingShop);
         setLanguageState(existingShop.language);
+        hydrateFromShop(existingShop);
         await loadShopCollections(existingShop.id);
       } else {
         setShop(null);
@@ -136,11 +148,38 @@ export function useDaftarcha() {
     } finally {
       setIsLoading(false);
     }
-  }, [loadShopCollections]);
+  }, [loadShopCollections, hydrateFromShop]);
 
   useEffect(() => {
     void loadInitialData();
   }, [loadInitialData]);
+
+  // Automatic flush of offline queue when connection returns in Supabase mode
+  useEffect(() => {
+    if (IS_DEMO_MODE || !isOnline || !shop || pendingSyncCount === 0) return;
+
+    let cancelled = false;
+    setIsSyncing(true);
+    void storage
+      .flushOfflineQueue(shop.id)
+      .then(async (synced) => {
+        if (cancelled) return;
+        setPendingSyncCount(storage.getOfflineQueueCount());
+        if (synced > 0) {
+          await loadShopCollections(shop.id);
+          setTransactionsByCustomer({});
+          triggerHapticNotification('success');
+          showToast(translations[language].offlineSyncedToast);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsSyncing(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOnline, shop, pendingSyncCount, language, loadShopCollections, showToast]);
 
   const setLanguage = useCallback(
     async (nextLang: Language) => {
@@ -169,6 +208,7 @@ export function useDaftarcha() {
           telegramId: tgUser?.id ?? null,
         });
         setShop(createdShop);
+        hydrateFromShop(createdShop);
         await loadShopCollections(createdShop.id);
         setTransactionsByCustomer({});
         setTransactionsBySupplier({});
@@ -182,7 +222,7 @@ export function useDaftarcha() {
         setIsSaving(false);
       }
     },
-    [language, loadShopCollections],
+    [language, loadShopCollections, hydrateFromShop],
   );
 
   const updateShopName = useCallback(
@@ -203,6 +243,19 @@ export function useDaftarcha() {
       }
     },
     [shop, language, showToast],
+  );
+
+  const updateShopSecurity = useCallback(
+    async (patch: { owner_pin_hash?: string | null; privacy_mode_default?: boolean }) => {
+      if (!shop) return;
+      try {
+        const updated = await storage.updateShop(shop.id, patch);
+        setShop(updated);
+      } catch {
+        // Local security state already saved; non-fatal if offline
+      }
+    },
+    [shop],
   );
 
   // --- Customers & Transactions ---
@@ -231,6 +284,7 @@ export function useDaftarcha() {
           shop.id,
           input,
           language,
+          role,
         );
         setCustomers((prev) => sortByUpdatedDesc([customer, ...prev]));
         setTransactionsByCustomer((prev) => ({
@@ -249,7 +303,7 @@ export function useDaftarcha() {
         setIsSaving(false);
       }
     },
-    [shop, language, showToast],
+    [shop, language, role, showToast],
   );
 
   const editCustomer = useCallback(
@@ -309,23 +363,53 @@ export function useDaftarcha() {
       type: TransactionType,
       amount: number,
       comment: string,
+      dueDate?: string | null,
     ): Promise<boolean> => {
       if (!shop) return false;
       setIsSaving(true);
       try {
-        const { transaction, customer } = await storage.addTransaction(shop.id, {
+        const { transaction, customer, queued } = await storage.addTransaction(shop.id, {
           customer_id: customerId,
           type,
           amount,
           comment,
+          created_by_role: role,
+          due_date: dueDate ?? null,
         });
-        setCustomers((prev) =>
-          sortByUpdatedDesc(prev.map((c) => (c.id === customerId ? customer : c))),
-        );
+
+        if (customer) {
+          setCustomers((prev) =>
+            sortByUpdatedDesc(prev.map((c) => (c.id === customerId ? customer : c))),
+          );
+        } else {
+          // Optimistic local cache update when queued offline
+          setCustomers((prev) =>
+            sortByUpdatedDesc(
+              prev.map((c) => {
+                if (c.id !== customerId) return c;
+                const nextBal = roundMoney(
+                  type === 'debt' ? c.balance + amount : c.balance - amount,
+                );
+                return {
+                  ...c,
+                  balance: nextBal,
+                  due_date: nextBal <= 0 ? null : dueDate ?? c.due_date,
+                  updated_at: transaction.created_at,
+                };
+              }),
+            ),
+          );
+        }
+
         setTransactionsByCustomer((prev) => ({
           ...prev,
           [customerId]: [transaction, ...(prev[customerId] ?? [])],
         }));
+
+        if (queued) {
+          setPendingSyncCount(storage.getOfflineQueueCount());
+        }
+
         triggerHapticNotification('success');
         const t = translations[language];
         const formatted = formatSomoni(amount, language);
@@ -340,7 +424,7 @@ export function useDaftarcha() {
         setIsSaving(false);
       }
     },
-    [shop, language, showToast],
+    [shop, language, role, showToast],
   );
 
   const removeTransaction = useCallback(
@@ -382,8 +466,11 @@ export function useDaftarcha() {
       if (!shop) return false;
       setIsSaving(true);
       try {
-        const created = await storage.addCashEntry(shop.id, input);
-        setCashEntries((prev) => [created, ...prev]);
+        const { entry, queued } = await storage.addCashEntry(shop.id, input);
+        setCashEntries((prev) => [entry, ...prev]);
+        if (queued) {
+          setPendingSyncCount(storage.getOfflineQueueCount());
+        }
         triggerHapticNotification('success');
         const t = translations[language];
         const formatted = formatSomoni(input.amount, language);
@@ -453,14 +540,12 @@ export function useDaftarcha() {
     async (itemId: string, isBought: boolean): Promise<void> => {
       if (!shop) return;
       triggerHapticImpact('light');
-      // Optimistic update for snappy mobile tap feel
       setShoppingList((prev) =>
         sortShoppingItems(prev.map((i) => (i.id === itemId ? { ...i, is_bought: isBought } : i))),
       );
       try {
         await storage.toggleShoppingItem(shop.id, itemId, isBought);
       } catch (err) {
-        // Revert on failure
         setShoppingList((prev) =>
           sortShoppingItems(
             prev.map((i) => (i.id === itemId ? { ...i, is_bought: !isBought } : i)),
@@ -678,8 +763,6 @@ export function useDaftarcha() {
     [shop, language, showToast],
   );
 
-  // --- Demo Reset ---
-
   const resetDemo = useCallback(async () => {
     setIsSaving(true);
     try {
@@ -709,6 +792,9 @@ export function useDaftarcha() {
     language,
     isLoading,
     isSaving,
+    isOnline,
+    isSyncing,
+    pendingSyncCount,
     error,
     toastMessage,
     showToast,
@@ -716,6 +802,7 @@ export function useDaftarcha() {
     setLanguage,
     completeOnboarding,
     updateShopName,
+    updateShopSecurity,
     loadCustomerTransactions,
     addCustomer,
     editCustomer,

@@ -8,6 +8,47 @@ export function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+export function toLocalDateString(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function addDaysDateString(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return toLocalDateString(d);
+}
+
+export function nextFirstOfMonthDateString(): string {
+  const d = new Date();
+  const next = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+  return toLocalDateString(next);
+}
+
+export function isCustomerDueTodayOrPast(customer: Customer): boolean {
+  if (customer.balance <= 0 || !customer.due_date) return false;
+  return customer.due_date <= toLocalDateString();
+}
+
+export function formatDueDateLabel(dueDate: string | null | undefined, lang: Language): string {
+  if (!dueDate) return '';
+  const today = toLocalDateString();
+  const tomorrow = addDaysDateString(1);
+  const t = translations[lang];
+
+  if (dueDate === today) return t.today;
+  if (dueDate === tomorrow) return t.tomorrow;
+
+  const parts = dueDate.split('-');
+  if (parts.length !== 3) return dueDate;
+  const day = Number(parts[2]);
+  const monthIdx = Number(parts[1]) - 1;
+  const month = t.monthsShort[monthIdx] ?? '';
+  return `${day} ${month}`;
+}
+
 export function isOverCreditLimit(customer: Customer): boolean {
   return (
     customer.credit_limit !== null &&
@@ -113,9 +154,7 @@ export function buildDailyCashSeries(
 
   for (let offset = days - 1; offset >= 0; offset -= 1) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-      d.getDate(),
-    ).padStart(2, '0')}`;
+    const key = toLocalDateString(d);
     const bucket: DailyCashBucket = {
       dateKey: key,
       weekdayLabel: t.weekdaysShort[d.getDay()] ?? '',
@@ -130,9 +169,7 @@ export function buildDailyCashSeries(
   for (const entry of entries) {
     const d = new Date(entry.created_at);
     if (Number.isNaN(d.getTime())) continue;
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-      d.getDate(),
-    ).padStart(2, '0')}`;
+    const key = toLocalDateString(d);
     const bucket = byKey.get(key);
     if (!bucket) continue;
     if (entry.type === 'income') {

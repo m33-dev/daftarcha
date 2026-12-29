@@ -1,13 +1,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ArrowDownLeft, Check, PackagePlus } from 'lucide-react';
-import {
-  formatAmountNumber,
-  formatSomoni,
-  parseDecimalInput,
-  translations,
-} from '../i18n/translations';
+import { formatAmountNumber, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type { Language, SupplierTransactionType } from '../types';
+import { evaluateAmountExpression } from '../utils/calcExpression';
+import { AmountInputWithCalc } from './AmountInputWithCalc';
 import { ModalSheet } from './ModalSheet';
 
 interface SupplierTransactionModalProps {
@@ -32,8 +29,6 @@ export function SupplierTransactionModal({
   onSubmit,
 }: SupplierTransactionModalProps) {
   const t = translations[lang];
-  const amountId = useId();
-  const amountErrId = useId();
   const commentId = useId();
   const amountInputRef = useRef<HTMLInputElement>(null);
 
@@ -53,25 +48,15 @@ export function SupplierTransactionModal({
     return () => window.clearTimeout(timer);
   }, [open, type]);
 
-  const handleAmountChange = (raw: string) => {
-    const cleaned = raw.replace(/[^\d.,]/g, '');
-    const sepMatch = cleaned.match(/[.,]/);
-    let next = cleaned;
-    if (sepMatch && sepMatch.index !== undefined) {
-      const head = cleaned.slice(0, sepMatch.index + 1);
-      const tail = cleaned.slice(sepMatch.index + 1).replace(/[.,]/g, '').slice(0, 2);
-      next = head + tail;
-    }
-    setAmountRaw(next);
-    if (amountError) setAmountError('');
-  };
-
   const handleChipClick = (chip: string) => {
     triggerHapticImpact('light');
     setComment((prev) => {
       const trimmed = prev.trim();
       if (!trimmed) return chip;
-      const parts = trimmed.split(',').map((s) => s.trim()).filter(Boolean);
+      const parts = trimmed
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       if (parts.includes(chip)) return parts.filter((s) => s !== chip).join(', ');
       return `${trimmed}, ${chip}`;
     });
@@ -88,8 +73,8 @@ export function SupplierTransactionModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const parsed = parseDecimalInput(amountRaw);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
+    const parsed = evaluateAmountExpression(amountRaw);
+    if (parsed === null || !Number.isFinite(parsed) || parsed <= 0) {
       setAmountError(t.txAmountError);
       triggerHapticNotification('error');
       amountInputRef.current?.focus();
@@ -125,12 +110,20 @@ export function SupplierTransactionModal({
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor={amountId} className="text-sm font-semibold text-[var(--text)]">
-              {t.txAmountLabel}
-            </label>
-            {!isGoods && supplierBalance > 0 && (
+        <AmountInputWithCalc
+          inputRef={amountInputRef}
+          label={t.txAmountLabel}
+          value={amountRaw}
+          onChange={(next) => {
+            setAmountRaw(next);
+            if (amountError) setAmountError('');
+          }}
+          lang={lang}
+          accentTone={isGoods ? 'danger' : 'success'}
+          error={amountError}
+          placeholder="0"
+          rightAction={
+            !isGoods && supplierBalance > 0 ? (
               <button
                 type="button"
                 onClick={handleFillFull}
@@ -138,45 +131,9 @@ export function SupplierTransactionModal({
               >
                 {t.txFillFullDebt(formatAmountNumber(supplierBalance))}
               </button>
-            )}
-          </div>
-
-          <div
-            className={`relative flex items-center rounded-2xl border-2 bg-[var(--surface-subtle)] px-4 transition-colors ${
-              amountError
-                ? 'border-[var(--danger)]'
-                : isGoods
-                  ? 'border-transparent focus-within:border-[var(--danger)]'
-                  : 'border-transparent focus-within:border-[var(--success)]'
-            }`}
-          >
-            <input
-              ref={amountInputRef}
-              id={amountId}
-              name="supplier_amount"
-              type="text"
-              inputMode="decimal"
-              enterKeyHint="done"
-              autoFocus
-              autoComplete="off"
-              placeholder="0"
-              value={amountRaw}
-              onChange={(e) => handleAmountChange(e.target.value)}
-              aria-invalid={amountError ? 'true' : undefined}
-              aria-describedby={amountError ? amountErrId : undefined}
-              className="min-h-[64px] w-full bg-transparent text-center text-4xl font-extrabold tracking-tight text-[var(--text)] tabular-nums placeholder:text-[var(--text-muted)]/40 focus:outline-none"
-            />
-            <span className="ml-2 shrink-0 text-xl font-bold text-[var(--text-muted)]">
-              {t.currencyShort}
-            </span>
-          </div>
-
-          {amountError && (
-            <p id={amountErrId} role="alert" className="text-sm font-medium text-[var(--danger-ink)]">
-              {amountError}
-            </p>
-          )}
-        </div>
+            ) : undefined
+          }
+        />
 
         <div className="flex flex-col gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">

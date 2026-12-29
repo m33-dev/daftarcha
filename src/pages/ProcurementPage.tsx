@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { ShopHeader } from '../components/ShopHeader';
+import { useSecurity } from '../context/SecurityContext';
 import { formatShortDate, formatSomoni, translations } from '../i18n/translations';
 import { openExternalUrl, triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type {
@@ -37,6 +38,7 @@ interface ProcurementPageProps {
   onSelectSupplier: (supplierId: string) => void;
   onOpenAddSupplier: () => void;
   onOpenSettings: () => void;
+  onRequestUnlockOwner?: () => void;
   onNotify: (message: string) => void;
 }
 
@@ -55,9 +57,11 @@ export function ProcurementPage({
   onSelectSupplier,
   onOpenAddSupplier,
   onOpenSettings,
+  onRequestUnlockOwner,
   onNotify,
 }: ProcurementPageProps) {
   const t = translations[language];
+  const { privacyMode } = useSecurity();
   const itemInputId = useId();
   const qtyInputId = useId();
 
@@ -121,6 +125,7 @@ export function ProcurementPage({
         language={language}
         subtitle={t.procurementTitle}
         onOpenSettings={onOpenSettings}
+        onRequestUnlockOwner={onRequestUnlockOwner}
       />
 
       {/* 2 Sub-tabs: Shopping List / Suppliers */}
@@ -331,7 +336,7 @@ export function ProcurementPage({
               {t.suppliersOwedTotalLabel}
             </p>
             <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums">
-              {formatSomoni(supplierStats.totalOwed, language)}
+              {privacyMode ? t.maskedAmount : formatSomoni(supplierStats.totalOwed, language)}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <span className="rounded-full bg-white/18 px-3 py-1 text-xs font-semibold">
@@ -395,7 +400,9 @@ export function ProcurementPage({
                             hasDebt ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
                           }`}
                         >
-                          {formatSomoni(Math.abs(sup.balance), language)}
+                          {privacyMode
+                            ? t.maskedAmount
+                            : formatSomoni(Math.abs(sup.balance), language)}
                         </div>
                         <div className="mt-0.5 text-[11px] font-semibold">
                           {hasDebt ? (

@@ -18,11 +18,13 @@ import type {
   Transaction,
   UpdateCustomerInput,
   UpdateSupplierInput,
+  UserRole,
 } from '../types';
-import { roundMoney } from '../utils/finance';
+import { roundMoney, toLocalDateString } from '../utils/finance';
 import { normalizeTajikPhone } from '../utils/whatsapp';
 
 const DEMO_STORAGE_KEY = 'daftarcha_demo_v1';
+const OFFLINE_QUEUE_KEY = 'daftarcha_offline_queue_v1';
 
 interface DemoDatabase {
   shop: Shop | null;
@@ -33,7 +35,24 @@ interface DemoDatabase {
   supplier_transactions: SupplierTransaction[];
   shopping_list: ShoppingItem[];
   v2Seeded?: boolean;
+  v3Seeded?: boolean;
 }
+
+export type OfflineQueueItem =
+  | {
+      id: string;
+      kind: 'transaction';
+      shopId: string;
+      payload: CreateTransactionInput;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      kind: 'cash_entry';
+      shopId: string;
+      payload: CreateCashEntryInput;
+      createdAt: string;
+    };
 
 function makeId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -106,6 +125,108 @@ function attachCustomerPaymentMeta(
   }));
 }
 
+// ============================================================================
+// Offline Sync Queue (for Supabase Mode)
+// ============================================================================
+
+function readOfflineQueue(): OfflineQueueItem[] {
+  try {
+    const raw = window.localStorage.getItem(OFFLINE_QUEUE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as OfflineQueueItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeOfflineQueue(items: OfflineQueueItem[]): void {
+  try {
+    if (items.length === 0) {
+      window.localStorage.removeItem(OFFLINE_QUEUE_KEY);
+    } else {
+      window.localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(items));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getOfflineQueueCount(): number {
+  return readOfflineQueue().length;
+}
+
+function enqueueOfflineItem(item: OfflineQueueItem): void {
+  const queue = readOfflineQueue();
+  queue.push(item);
+  writeOfflineQueue(queue);
+}
+
+function isOfflineNow(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+export async function flushOfflineQueue(shopId: string): Promise<number> {
+  if (IS_DEMO_MODE || !supabase || isOfflineNow()) return 0;
+  const queue = readOfflineQueue();
+  if (queue.length === 0) return 0;
+
+  const remaining: OfflineQueueItem[] = [];
+  let syncedCount = 0;
+
+  for (const item of queue) {
+    if (item.shopId !== shopId) {
+      remaining.push(item);
+      continue;
+    }
+
+    try {
+      if (item.kind === 'transaction') {
+        const { error } = await supabase.from('transactions').insert({
+          shop_id: shopId,
+          customer_id: item.payload.customer_id,
+          type: item.payload.type,
+          amount: roundMoney(item.payload.amount),
+          comment: (item.payload.comment ?? '').trim() || null,
+          created_by_role: item.payload.created_by_role ?? 'owner',
+          created_at: item.createdAt,
+        });
+        if (error) throw error;
+
+        if (item.payload.type === 'debt' && item.payload.due_date) {
+          await supabase
+            .from('customers')
+            .update({ due_date: item.payload.due_date })
+            .eq('id', item.payload.customer_id)
+            .eq('shop_id', shopId);
+        }
+        syncedCount += 1;
+      } else if (item.kind === 'cash_entry') {
+        const { error } = await supabase.from('cash_entries').insert({
+          shop_id: shopId,
+          type: item.payload.type,
+          payment_method: item.payload.payment_method,
+          category: item.payload.category,
+          amount: roundMoney(item.payload.amount),
+          comment: (item.payload.comment ?? '').trim() || null,
+          created_at: item.createdAt,
+        });
+        if (error) throw error;
+        syncedCount += 1;
+      }
+    } catch {
+      remaining.push(item);
+    }
+  }
+
+  writeOfflineQueue(remaining);
+  return syncedCount;
+}
+
+// ============================================================================
+// Demo Mode Seeding & Migration
+// ============================================================================
+
 function seedV2Collections(shopId: string): {
   cash_entries: CashEntry[];
   suppliers: Supplier[];
@@ -113,7 +234,6 @@ function seedV2Collections(shopId: string): {
   shopping_list: ShoppingItem[];
 } {
   const cash_entries: CashEntry[] = [
-    // Today
     {
       id: makeId(),
       shop_id: shopId,
@@ -144,7 +264,6 @@ function seedV2Collections(shopId: string): {
       comment: 'Хариди нон, шир ва тухм',
       created_at: hoursAgo(4),
     },
-    // Day -1
     {
       id: makeId(),
       shop_id: shopId,
@@ -175,7 +294,6 @@ function seedV2Collections(shopId: string): {
       comment: 'Барқ ва об',
       created_at: daysAgo(1, -2),
     },
-    // Day -2
     {
       id: makeId(),
       shop_id: shopId,
@@ -206,7 +324,6 @@ function seedV2Collections(shopId: string): {
       comment: 'Бор аз бозори яклухт',
       created_at: daysAgo(2, -3),
     },
-    // Day -3
     {
       id: makeId(),
       shop_id: shopId,
@@ -227,7 +344,6 @@ function seedV2Collections(shopId: string): {
       comment: 'Хароҷоти хона',
       created_at: daysAgo(3, -1),
     },
-    // Day -4
     {
       id: makeId(),
       shop_id: shopId,
@@ -258,7 +374,6 @@ function seedV2Collections(shopId: string): {
       comment: 'Нӯшокиҳо ва ширинӣ',
       created_at: daysAgo(4, -2),
     },
-    // Day -5
     {
       id: makeId(),
       shop_id: shopId,
@@ -279,7 +394,6 @@ function seedV2Collections(shopId: string): {
       comment: 'Қисми иҷораи моҳона',
       created_at: daysAgo(5, -1),
     },
-    // Day -6
     {
       id: makeId(),
       shop_id: shopId,
@@ -335,7 +449,6 @@ function seedV2Collections(shopId: string): {
   };
 
   const supplier_transactions: SupplierTransaction[] = [
-    // sup1: 1650 + 1200 - 1000 = 1850
     {
       id: makeId(),
       shop_id: shopId,
@@ -363,7 +476,6 @@ function seedV2Collections(shopId: string): {
       comment: 'Биринҷ ва макарон',
       created_at: daysAgo(1, 2),
     },
-    // sup2: 1140 - 500 = 640
     {
       id: makeId(),
       shop_id: shopId,
@@ -428,6 +540,8 @@ function seedV2Collections(shopId: string): {
 }
 
 function seedDemoData(shop: Shop): DemoDatabase {
+  const todayStr = toLocalDateString();
+
   const c1: Customer = {
     id: makeId(),
     shop_id: shop.id,
@@ -436,6 +550,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
     notes: 'Хонаи 14, подъезди 2',
     balance: 485,
     credit_limit: 500,
+    due_date: todayStr, // due today!
     created_at: daysAgo(12),
     updated_at: hoursAgo(2),
   };
@@ -446,7 +561,8 @@ function seedDemoData(shop: Shop): DemoDatabase {
     phone: '992987654321',
     notes: 'Устои мошин, гаражи 3',
     balance: 1420,
-    credit_limit: 1000, // exceeds limit (1420 > 1000) & overdue (>14 days without payment)
+    credit_limit: 1000,
+    due_date: null,
     created_at: daysAgo(24),
     updated_at: hoursAgo(6),
   };
@@ -458,6 +574,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
     notes: 'Ронандаи такси',
     balance: 290,
     credit_limit: 400,
+    due_date: null,
     created_at: daysAgo(25),
     updated_at: daysAgo(1, -2),
   };
@@ -469,6 +586,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
     notes: 'Ҳамсояи тарафи мактаб',
     balance: 125,
     credit_limit: null,
+    due_date: todayStr, // due today!
     created_at: daysAgo(7),
     updated_at: daysAgo(2, 1),
   };
@@ -480,12 +598,12 @@ function seedDemoData(shop: Shop): DemoDatabase {
     notes: 'Дӯзанда, ошёнаи 1',
     balance: 0,
     credit_limit: 300,
+    due_date: null,
     created_at: daysAgo(14),
     updated_at: daysAgo(3, 3),
   };
 
   const transactions: Transaction[] = [
-    // Фарҳод Раҳимов: 350 + 235 - 100 = 485 (payment 2d ago -> NOT overdue)
     {
       id: makeId(),
       shop_id: shop.id,
@@ -493,6 +611,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'debt',
       amount: 350,
       comment: 'Орд, равған, шакар',
+      created_by_role: 'owner',
       created_at: daysAgo(6),
     },
     {
@@ -502,6 +621,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'payment',
       amount: 100,
       comment: 'Қисман баргардонд',
+      created_by_role: 'owner',
       created_at: daysAgo(2),
     },
     {
@@ -511,9 +631,9 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'debt',
       amount: 235,
       comment: 'Маҳсулоти хӯрокворӣ, чой',
+      created_by_role: 'seller',
       created_at: hoursAgo(2),
     },
-    // Бахтиёр Саидов: 920 + 500 = 1420 (no payments ever, oldest debt 21d ago -> OVERDUE & OVER LIMIT)
     {
       id: makeId(),
       shop_id: shop.id,
@@ -521,6 +641,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'debt',
       amount: 920,
       comment: 'Маҳсулот барои хона',
+      created_by_role: 'owner',
       created_at: daysAgo(21),
     },
     {
@@ -530,9 +651,9 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'debt',
       amount: 500,
       comment: 'Биринҷ, гӯшт, равған',
+      created_by_role: 'owner',
       created_at: hoursAgo(6),
     },
-    // Рустам Ҷӯраев: 490 - 200 = 290 (last payment 18d ago -> OVERDUE)
     {
       id: makeId(),
       shop_id: shop.id,
@@ -540,6 +661,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'debt',
       amount: 490,
       comment: 'Маҳсулоти ҳаррӯза',
+      created_by_role: 'owner',
       created_at: daysAgo(22),
     },
     {
@@ -549,9 +671,9 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'payment',
       amount: 200,
       comment: 'Нақд баргардонд',
+      created_by_role: 'owner',
       created_at: daysAgo(18),
     },
-    // Мадина Каримова: 85 + 40 = 125 (recent, NOT overdue)
     {
       id: makeId(),
       shop_id: shop.id,
@@ -559,6 +681,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'debt',
       amount: 85,
       comment: 'Шакар, шир, тухм',
+      created_by_role: 'owner',
       created_at: daysAgo(4),
     },
     {
@@ -568,9 +691,9 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'debt',
       amount: 40,
       comment: 'Нон ва макарон',
+      created_by_role: 'seller',
       created_at: daysAgo(2, 1),
     },
-    // Зуҳро Мирзоева: 160 - 160 = 0
     {
       id: makeId(),
       shop_id: shop.id,
@@ -578,6 +701,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'debt',
       amount: 160,
       comment: 'Равған ва чой',
+      created_by_role: 'owner',
       created_at: daysAgo(7),
     },
     {
@@ -587,6 +711,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
       type: 'payment',
       amount: 160,
       comment: 'Пурра пардохт шуд',
+      created_by_role: 'owner',
       created_at: daysAgo(3, 3),
     },
   ];
@@ -599,6 +724,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
     transactions,
     ...v2,
     v2Seeded: true,
+    v3Seeded: true,
   };
 }
 
@@ -623,9 +749,15 @@ function readDemoDb(): DemoDatabase {
         ? parsed.customers.map((c) => ({
             ...c,
             credit_limit: c.credit_limit ?? null,
+            due_date: c.due_date ?? null,
           }))
         : [],
-      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+      transactions: Array.isArray(parsed.transactions)
+        ? parsed.transactions.map((tx) => ({
+            ...tx,
+            created_by_role: tx.created_by_role === 'seller' ? 'seller' : 'owner',
+          }))
+        : [],
       cash_entries: Array.isArray(parsed.cash_entries) ? parsed.cash_entries : [],
       suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : [],
       supplier_transactions: Array.isArray(parsed.supplier_transactions)
@@ -633,9 +765,10 @@ function readDemoDb(): DemoDatabase {
         : [],
       shopping_list: Array.isArray(parsed.shopping_list) ? parsed.shopping_list : [],
       v2Seeded: parsed.v2Seeded,
+      v3Seeded: parsed.v3Seeded,
     };
 
-    // Upgrade existing v1 Demo Mode users seamlessly without losing their customers
+    let mutated = false;
     if (db.shop && !db.v2Seeded) {
       const v2 = seedV2Collections(db.shop.id);
       db.cash_entries = db.cash_entries.length > 0 ? db.cash_entries : v2.cash_entries;
@@ -646,9 +779,21 @@ function readDemoDb(): DemoDatabase {
           : v2.supplier_transactions;
       db.shopping_list = db.shopping_list.length > 0 ? db.shopping_list : v2.shopping_list;
       db.v2Seeded = true;
-      writeDemoDb(db);
+      mutated = true;
     }
 
+    // Upgrade existing v2 Demo users smoothly so they can immediately see v3 due_date banner
+    if (db.shop && !db.v3Seeded) {
+      const todayStr = toLocalDateString();
+      const debtors = db.customers.filter((c) => c.balance > 0);
+      if (debtors.length > 0 && !debtors.some((c) => c.due_date)) {
+        debtors[0].due_date = todayStr;
+      }
+      db.v3Seeded = true;
+      mutated = true;
+    }
+
+    if (mutated) writeDemoDb(db);
     return db;
   } catch {
     return empty;
@@ -663,7 +808,11 @@ function writeDemoDb(db: DemoDatabase): void {
   }
 }
 
-function recalculateDemoCustomer(db: DemoDatabase, customerId: string): Customer {
+function recalculateDemoCustomer(
+  db: DemoDatabase,
+  customerId: string,
+  newDueDate?: string | null,
+): Customer {
   const customer = db.customers.find((c) => c.id === customerId);
   if (!customer) throw new Error('Customer not found');
   const txs = db.transactions.filter((tx) => tx.customer_id === customerId);
@@ -672,6 +821,11 @@ function recalculateDemoCustomer(db: DemoDatabase, customerId: string): Customer
     0,
   );
   customer.balance = roundMoney(balance);
+  if (customer.balance <= 0) {
+    customer.due_date = null;
+  } else if (newDueDate !== undefined) {
+    customer.due_date = newDueDate;
+  }
   customer.updated_at = new Date().toISOString();
   return attachCustomerPaymentMeta([{ ...customer }], txs)[0];
 }
@@ -690,6 +844,20 @@ function recalculateDemoSupplier(db: DemoDatabase, supplierId: string): Supplier
   return { ...supplier };
 }
 
+function normalizeShopRow(row: Record<string, unknown>): Shop {
+  return {
+    id: String(row.id),
+    auth_user_id: row.auth_user_id ? String(row.auth_user_id) : null,
+    telegram_id: typeof row.telegram_id === 'number' ? row.telegram_id : null,
+    name: String(row.name),
+    phone: row.phone ? String(row.phone) : null,
+    language: row.language === 'ru' ? 'ru' : 'tg',
+    owner_pin_hash: row.owner_pin_hash ? String(row.owner_pin_hash) : null,
+    privacy_mode_default: Boolean(row.privacy_mode_default),
+    created_at: String(row.created_at),
+  };
+}
+
 function normalizeCustomerRow(row: Record<string, unknown>): Customer {
   const rawLimit = row.credit_limit;
   return {
@@ -702,6 +870,7 @@ function normalizeCustomerRow(row: Record<string, unknown>): Customer {
       rawLimit === null || rawLimit === undefined || rawLimit === ''
         ? null
         : roundMoney(Number(rawLimit)),
+    due_date: row.due_date ? String(row.due_date).slice(0, 10) : null,
     notes: String(row.notes ?? ''),
     updated_at: String(row.updated_at ?? new Date().toISOString()),
     created_at: String(row.created_at ?? new Date().toISOString()),
@@ -716,6 +885,7 @@ function normalizeTransactionRow(row: Record<string, unknown>): Transaction {
     type: row.type === 'payment' ? 'payment' : 'debt',
     amount: roundMoney(Number(row.amount ?? 0)),
     comment: String(row.comment ?? ''),
+    created_by_role: row.created_by_role === 'seller' ? 'seller' : 'owner',
     created_at: String(row.created_at ?? new Date().toISOString()),
   };
 }
@@ -825,16 +995,7 @@ export async function getShop(
   const { data, error } = await query.maybeSingle();
   if (error) throw error;
   if (!data) return null;
-
-  return {
-    id: String(data.id),
-    auth_user_id: data.auth_user_id ? String(data.auth_user_id) : null,
-    telegram_id: typeof data.telegram_id === 'number' ? data.telegram_id : null,
-    name: String(data.name),
-    phone: data.phone ? String(data.phone) : null,
-    language: data.language === 'ru' ? 'ru' : 'tg',
-    created_at: String(data.created_at),
-  };
+  return normalizeShopRow(data as Record<string, unknown>);
 }
 
 export async function createShop(input: {
@@ -849,6 +1010,8 @@ export async function createShop(input: {
       telegram_id: input.telegramId ?? null,
       name: trimmedName,
       language: input.language,
+      owner_pin_hash: null,
+      privacy_mode_default: false,
       created_at: new Date().toISOString(),
     };
     const seeded = seedDemoData(shop);
@@ -871,24 +1034,25 @@ export async function createShop(input: {
     .single();
 
   if (error) throw error;
-  return {
-    id: String(data.id),
-    auth_user_id: data.auth_user_id ? String(data.auth_user_id) : null,
-    telegram_id: typeof data.telegram_id === 'number' ? data.telegram_id : null,
-    name: String(data.name),
-    phone: data.phone ? String(data.phone) : null,
-    language: data.language === 'ru' ? 'ru' : 'tg',
-    created_at: String(data.created_at),
-  };
+  return normalizeShopRow(data as Record<string, unknown>);
 }
 
 export async function updateShop(
   shopId: string,
-  patch: { name?: string; language?: Language },
+  patch: {
+    name?: string;
+    language?: Language;
+    owner_pin_hash?: string | null;
+    privacy_mode_default?: boolean;
+  },
 ): Promise<Shop> {
   const payload: Record<string, unknown> = {};
   if (patch.name !== undefined) payload.name = patch.name.trim();
   if (patch.language !== undefined) payload.language = patch.language;
+  if (patch.owner_pin_hash !== undefined) payload.owner_pin_hash = patch.owner_pin_hash;
+  if (patch.privacy_mode_default !== undefined) {
+    payload.privacy_mode_default = patch.privacy_mode_default;
+  }
 
   if (IS_DEMO_MODE) {
     const db = readDemoDb();
@@ -897,6 +1061,10 @@ export async function updateShop(
       ...db.shop,
       ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
       ...(patch.language !== undefined ? { language: patch.language } : {}),
+      ...(patch.owner_pin_hash !== undefined ? { owner_pin_hash: patch.owner_pin_hash } : {}),
+      ...(patch.privacy_mode_default !== undefined
+        ? { privacy_mode_default: patch.privacy_mode_default }
+        : {}),
     };
     writeDemoDb(db);
     return { ...db.shop };
@@ -911,15 +1079,7 @@ export async function updateShop(
     .single();
 
   if (error) throw error;
-  return {
-    id: String(data.id),
-    auth_user_id: data.auth_user_id ? String(data.auth_user_id) : null,
-    telegram_id: typeof data.telegram_id === 'number' ? data.telegram_id : null,
-    name: String(data.name),
-    phone: data.phone ? String(data.phone) : null,
-    language: data.language === 'ru' ? 'ru' : 'tg',
-    created_at: String(data.created_at),
-  };
+  return normalizeShopRow(data as Record<string, unknown>);
 }
 
 // ============================================================================
@@ -962,6 +1122,7 @@ export async function createCustomer(
   shopId: string,
   input: CreateCustomerInput,
   lang: Language = 'tg',
+  role: UserRole = 'owner',
 ): Promise<{ customer: Customer; initialTransaction: Transaction | null }> {
   const name = input.name.trim();
   const phone = normalizeTajikPhone(input.phone ?? '');
@@ -982,6 +1143,7 @@ export async function createCustomer(
       phone,
       balance: 0,
       credit_limit: creditLimit,
+      due_date: input.due_date ?? null,
       notes,
       created_at: now,
       updated_at: now,
@@ -999,10 +1161,11 @@ export async function createCustomer(
         type: 'debt',
         amount: initialDebt,
         comment: translations[lang].customerInitialDebtComment,
+        created_by_role: role,
         created_at: now,
       };
       db.transactions.push(initialTransaction);
-      const updated = recalculateDemoCustomer(db, customer.id);
+      const updated = recalculateDemoCustomer(db, customer.id, input.due_date ?? null);
       writeDemoDb(db);
       return { customer: updated, initialTransaction };
     }
@@ -1020,6 +1183,7 @@ export async function createCustomer(
       phone: phone || null,
       notes: notes || null,
       credit_limit: creditLimit,
+      due_date: input.due_date ?? null,
     })
     .select('*')
     .single();
@@ -1034,8 +1198,10 @@ export async function createCustomer(
       type: 'debt',
       amount: initialDebt,
       comment: translations[lang].customerInitialDebtComment,
+      created_by_role: role,
+      due_date: input.due_date ?? null,
     });
-    customer = added.customer;
+    if (added.customer) customer = added.customer;
     initialTransaction = added.transaction;
   }
 
@@ -1064,6 +1230,7 @@ export async function updateCustomer(
     if (normalizedPhone !== undefined) customer.phone = normalizedPhone;
     if (patch.notes !== undefined) customer.notes = patch.notes.trim();
     if (creditLimit !== undefined) customer.credit_limit = creditLimit;
+    if (patch.due_date !== undefined) customer.due_date = patch.due_date;
     customer.updated_at = new Date().toISOString();
     writeDemoDb(db);
     const txs = db.transactions.filter((tx) => tx.customer_id === customerId);
@@ -1076,6 +1243,7 @@ export async function updateCustomer(
   if (normalizedPhone !== undefined) payload.phone = normalizedPhone || null;
   if (patch.notes !== undefined) payload.notes = patch.notes.trim() || null;
   if (creditLimit !== undefined) payload.credit_limit = creditLimit;
+  if (patch.due_date !== undefined) payload.due_date = patch.due_date;
 
   const { data, error } = await supabase
     .from('customers')
@@ -1131,9 +1299,11 @@ export async function getTransactions(customerId: string): Promise<Transaction[]
 export async function addTransaction(
   shopId: string,
   input: CreateTransactionInput,
-): Promise<{ transaction: Transaction; customer: Customer }> {
+): Promise<{ transaction: Transaction; customer: Customer | null; queued: boolean }> {
   const amount = roundMoney(input.amount);
   const comment = (input.comment ?? '').trim();
+  const role: UserRole = input.created_by_role === 'seller' ? 'seller' : 'owner';
+  const now = new Date().toISOString();
 
   if (IS_DEMO_MODE) {
     const db = readDemoDb();
@@ -1144,15 +1314,40 @@ export async function addTransaction(
       type: input.type,
       amount,
       comment,
-      created_at: new Date().toISOString(),
+      created_by_role: role,
+      created_at: now,
     };
     db.transactions.push(transaction);
-    const customer = recalculateDemoCustomer(db, input.customer_id);
+    const dueUpdate =
+      input.type === 'debt' && input.due_date ? input.due_date : undefined;
+    const customer = recalculateDemoCustomer(db, input.customer_id, dueUpdate);
     writeDemoDb(db);
-    return { transaction, customer };
+    return { transaction, customer, queued: false };
   }
 
-  if (!supabase) throw new Error('Supabase client is not initialized');
+  // Offline queueing in Supabase mode
+  if (!supabase || isOfflineNow()) {
+    const localTx: Transaction = {
+      id: `offline_${makeId()}`,
+      shop_id: shopId,
+      customer_id: input.customer_id,
+      type: input.type,
+      amount,
+      comment,
+      created_by_role: role,
+      created_at: now,
+      pending_sync: true,
+    };
+    enqueueOfflineItem({
+      id: localTx.id,
+      kind: 'transaction',
+      shopId,
+      payload: { ...input, amount, comment, created_by_role: role },
+      createdAt: now,
+    });
+    return { transaction: localTx, customer: null, queued: true };
+  }
+
   const { data: txData, error: txError } = await supabase
     .from('transactions')
     .insert({
@@ -1161,11 +1356,20 @@ export async function addTransaction(
       type: input.type,
       amount,
       comment: comment || null,
+      created_by_role: role,
     })
     .select('*')
     .single();
 
   if (txError) throw txError;
+
+  if (input.type === 'debt' && input.due_date) {
+    await supabase
+      .from('customers')
+      .update({ due_date: input.due_date })
+      .eq('id', input.customer_id)
+      .eq('shop_id', shopId);
+  }
 
   const [custRes, txs] = await Promise.all([
     supabase
@@ -1178,13 +1382,25 @@ export async function addTransaction(
   ]);
 
   if (custRes.error) throw custRes.error;
+  let customer = attachCustomerPaymentMeta(
+    [normalizeCustomerRow(custRes.data as Record<string, unknown>)],
+    txs,
+  )[0];
+
+  // Clear due_date if balance <= 0 (fallback in case SQL trigger isn't migrated yet)
+  if (customer.balance <= 0 && customer.due_date) {
+    await supabase
+      .from('customers')
+      .update({ due_date: null })
+      .eq('id', input.customer_id)
+      .eq('shop_id', shopId);
+    customer = { ...customer, due_date: null };
+  }
 
   return {
     transaction: normalizeTransactionRow(txData as Record<string, unknown>),
-    customer: attachCustomerPaymentMeta(
-      [normalizeCustomerRow(custRes.data as Record<string, unknown>)],
-      txs,
-    )[0],
+    customer,
+    queued: false,
   };
 }
 
@@ -1254,9 +1470,10 @@ export async function getCashEntries(shopId: string): Promise<CashEntry[]> {
 export async function addCashEntry(
   shopId: string,
   input: CreateCashEntryInput,
-): Promise<CashEntry> {
+): Promise<{ entry: CashEntry; queued: boolean }> {
   const amount = roundMoney(input.amount);
   const comment = (input.comment ?? '').trim();
+  const now = new Date().toISOString();
 
   if (IS_DEMO_MODE) {
     const db = readDemoDb();
@@ -1268,14 +1485,35 @@ export async function addCashEntry(
       category: input.category,
       amount,
       comment,
-      created_at: new Date().toISOString(),
+      created_at: now,
     };
     db.cash_entries.push(entry);
     writeDemoDb(db);
-    return entry;
+    return { entry, queued: false };
   }
 
-  if (!supabase) throw new Error('Supabase client is not initialized');
+  if (!supabase || isOfflineNow()) {
+    const localEntry: CashEntry = {
+      id: `offline_${makeId()}`,
+      shop_id: shopId,
+      type: input.type,
+      payment_method: input.payment_method,
+      category: input.category,
+      amount,
+      comment,
+      created_at: now,
+      pending_sync: true,
+    };
+    enqueueOfflineItem({
+      id: localEntry.id,
+      kind: 'cash_entry',
+      shopId,
+      payload: { ...input, amount, comment },
+      createdAt: now,
+    });
+    return { entry: localEntry, queued: true };
+  }
+
   const { data, error } = await supabase
     .from('cash_entries')
     .insert({
@@ -1290,7 +1528,7 @@ export async function addCashEntry(
     .single();
 
   if (error) throw error;
-  return normalizeCashEntryRow(data as Record<string, unknown>);
+  return { entry: normalizeCashEntryRow(data as Record<string, unknown>), queued: false };
 }
 
 export async function deleteCashEntry(shopId: string, entryId: string): Promise<void> {
@@ -1718,6 +1956,8 @@ export async function resetDemoData(shopName?: string, language?: Language): Pro
     telegram_id: existing?.telegram_id ?? null,
     name: (shopName ?? existing?.name ?? 'Мағозаи Баракат').trim(),
     language: language ?? existing?.language ?? 'tg',
+    owner_pin_hash: existing?.owner_pin_hash ?? null,
+    privacy_mode_default: existing?.privacy_mode_default ?? false,
     created_at: new Date().toISOString(),
   };
   const seeded = seedDemoData(shop);

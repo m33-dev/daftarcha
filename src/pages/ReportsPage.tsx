@@ -3,12 +3,15 @@ import {
   AlertTriangle,
   ChevronRight,
   Download,
+  KeyRound,
+  Lock,
   Scale,
   TrendingUp,
   Truck,
   Users,
 } from 'lucide-react';
 import { ShopHeader } from '../components/ShopHeader';
+import { useSecurity } from '../context/SecurityContext';
 import { formatAmountNumber, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type { CashEntry, Customer, Language, ReportPeriod, Shop, Supplier } from '../types';
@@ -29,6 +32,7 @@ interface ReportsPageProps {
   language: Language;
   onSelectCustomer: (customerId: string) => void;
   onOpenSettings: () => void;
+  onRequestUnlockOwner?: () => void;
   onNotify: (message: string) => void;
 }
 
@@ -40,9 +44,11 @@ export function ReportsPage({
   language,
   onSelectCustomer,
   onOpenSettings,
+  onRequestUnlockOwner,
   onNotify,
 }: ReportsPageProps) {
   const t = translations[language];
+  const { isSeller, privacyMode } = useSecurity();
   const [period, setPeriod] = useState<ReportPeriod>(7);
 
   const periodCashEntries = useMemo(
@@ -108,6 +114,47 @@ export function ReportsPage({
     onNotify(t.reportsExportDone);
   };
 
+  // Seller mode lock screen — hide analytics & exports behind Owner PIN
+  if (isSeller) {
+    return (
+      <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-28 safe-top">
+        <ShopHeader
+          shop={shop}
+          language={language}
+          subtitle={t.reportsTitle}
+          showPrivacyToggle={false}
+          onOpenSettings={onOpenSettings}
+          onRequestUnlockOwner={onRequestUnlockOwner}
+        />
+
+        <main className="flex flex-1 flex-col items-center justify-center py-8">
+          <section className="app-card flex w-full flex-col items-center rounded-3xl px-6 py-10 text-center">
+            <div className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-3xl bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
+              <Lock className="h-8 w-8" aria-hidden="true" />
+            </div>
+            <h2 className="text-lg font-extrabold tracking-tight text-[var(--text)]">
+              {t.reportsLockedTitle}
+            </h2>
+            <p className="mt-2 max-w-[30ch] text-sm leading-relaxed text-[var(--text-muted)]">
+              {t.reportsLockedDesc}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticImpact('medium');
+                onRequestUnlockOwner?.();
+              }}
+              className="mt-6 inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-accent)] px-5 text-sm font-bold text-[var(--accent-text)] shadow-sm transition-all hover:bg-[var(--accent-hover)] active:scale-[0.98]"
+            >
+              <KeyRound className="h-5 w-5" aria-hidden="true" />
+              <span>{t.enterOwnerPinBtn}</span>
+            </button>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-28 safe-top">
       <ShopHeader
@@ -115,6 +162,7 @@ export function ReportsPage({
         language={language}
         subtitle={t.reportsTitle}
         onOpenSettings={onOpenSettings}
+        onRequestUnlockOwner={onRequestUnlockOwner}
       />
 
       {/* Period Toggle: 7 days / 30 days */}
@@ -167,21 +215,27 @@ export function ReportsPage({
                   cashSummary.profit >= 0 ? 'text-[var(--success-ink)]' : 'text-[var(--danger-ink)]'
                 }`}
               >
-                {formatSomoni(cashSummary.profit, language, true)}
+                {privacyMode
+                  ? t.maskedAmount
+                  : formatSomoni(cashSummary.profit, language, true)}
               </p>
               <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
-                +{formatAmountNumber(cashSummary.income)} / −{formatAmountNumber(cashSummary.expense)}
+                {privacyMode
+                  ? t.maskedAmount
+                  : `+${formatAmountNumber(cashSummary.income)} / −${formatAmountNumber(cashSummary.expense)}`}
               </p>
             </div>
 
             {/* 2. Customers Owe Us */}
             <div className="app-card rounded-2xl p-3.5">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
-                <Users className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                <Users className="h-3.5 w-3.5 text-[var(--color-accent)]" aria-hidden="true" />
                 <span>{t.reportsCustomersOweUs}</span>
               </div>
-              <p className="mt-1.5 text-xl font-extrabold text-[var(--accent)] tabular-nums">
-                {formatSomoni(businessMetrics.customersOweUs, language)}
+              <p className="mt-1.5 text-xl font-extrabold text-[var(--color-accent)] tabular-nums">
+                {privacyMode
+                  ? t.maskedAmount
+                  : formatSomoni(businessMetrics.customersOweUs, language)}
               </p>
               <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
                 {t.kpiActiveDebtors(customers.filter((c) => c.balance > 0).length)}
@@ -195,7 +249,9 @@ export function ReportsPage({
                 <span>{t.reportsWeOweSuppliers}</span>
               </div>
               <p className="mt-1.5 text-xl font-extrabold text-[var(--danger-ink)] tabular-nums">
-                {formatSomoni(businessMetrics.weOweSuppliers, language)}
+                {privacyMode
+                  ? t.maskedAmount
+                  : formatSomoni(businessMetrics.weOweSuppliers, language)}
               </p>
               <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
                 {t.suppliersWithDebtCount(suppliers.filter((s) => s.balance > 0).length)}
@@ -215,7 +271,9 @@ export function ReportsPage({
                     : 'text-[var(--danger-ink)]'
                 }`}
               >
-                {formatSomoni(businessMetrics.netDebtPosition, language, true)}
+                {privacyMode
+                  ? t.maskedAmount
+                  : formatSomoni(businessMetrics.netDebtPosition, language, true)}
               </p>
               <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                 {t.navDebts} − {t.procurementTabSuppliers}
@@ -253,7 +311,9 @@ export function ReportsPage({
                 viewBox="0 0 350 176"
                 role="img"
                 aria-label={t.reportsChartTitle}
-                className="h-44 w-full overflow-visible"
+                className={`h-44 w-full overflow-visible transition-all duration-200 ${
+                  privacyMode ? 'blur-[6px] select-none' : ''
+                }`}
               >
                 {/* Horizontal grid lines */}
                 {[0, 0.5, 1].map((ratio) => {
@@ -380,7 +440,7 @@ export function ReportsPage({
                       )}
                     </div>
                     <span className="shrink-0 text-sm font-extrabold text-[var(--danger-ink)] tabular-nums">
-                      {formatSomoni(debtor.balance, language)}
+                      {privacyMode ? t.maskedAmount : formatSomoni(debtor.balance, language)}
                     </span>
                     <ChevronRight
                       className="h-4 w-4 shrink-0 text-[var(--text-muted)]/60"
@@ -397,7 +457,7 @@ export function ReportsPage({
         <button
           type="button"
           onClick={handleExportFullReport}
-          className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-5 text-sm font-bold text-[var(--accent-text)] shadow-sm transition-all hover:bg-[var(--accent-hover)] active:scale-[0.98]"
+          className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-accent)] px-5 text-sm font-bold text-[var(--accent-text)] shadow-sm transition-all hover:bg-[var(--accent-hover)] active:scale-[0.98]"
         >
           <Download className="h-5 w-5" aria-hidden="true" />
           <span>{t.reportsExportBtn}</span>

@@ -1,6 +1,8 @@
 import { useId, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Calendar,
+  CalendarClock,
   CheckCircle2,
   ChevronRight,
   Clock,
@@ -10,10 +12,16 @@ import {
   X,
 } from 'lucide-react';
 import { ShopHeader } from '../components/ShopHeader';
+import { useSecurity } from '../context/SecurityContext';
 import { formatShortDate, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact } from '../lib/telegram';
 import type { Customer, CustomerFilter, Language, Shop } from '../types';
-import { isCustomerOverdue, isOverCreditLimit } from '../utils/finance';
+import {
+  formatDueDateLabel,
+  isCustomerDueTodayOrPast,
+  isCustomerOverdue,
+  isOverCreditLimit,
+} from '../utils/finance';
 import { formatTajikPhone } from '../utils/whatsapp';
 
 interface DashboardPageProps {
@@ -23,6 +31,7 @@ interface DashboardPageProps {
   onSelectCustomer: (customerId: string) => void;
   onOpenAddCustomer: () => void;
   onOpenSettings: () => void;
+  onRequestUnlockOwner?: () => void;
 }
 
 function getInitials(name: string): string {
@@ -39,8 +48,10 @@ export function DashboardPage({
   onSelectCustomer,
   onOpenAddCustomer,
   onOpenSettings,
+  onRequestUnlockOwner,
 }: DashboardPageProps) {
   const t = translations[language];
+  const { privacyMode } = useSecurity();
   const searchInputId = useId();
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<CustomerFilter>('all');
@@ -50,12 +61,18 @@ export function DashboardPage({
     let activeDebtors = 0;
     let overdueCount = 0;
     let paidCount = 0;
+    let dueTodayCount = 0;
+    let dueTodaySum = 0;
 
     for (const c of customers) {
       if (c.balance > 0) {
         totalDebt += c.balance;
         activeDebtors += 1;
         if (isCustomerOverdue(c)) overdueCount += 1;
+        if (isCustomerDueTodayOrPast(c)) {
+          dueTodayCount += 1;
+          dueTodaySum += c.balance;
+        }
       } else {
         paidCount += 1;
       }
@@ -65,6 +82,8 @@ export function DashboardPage({
       activeDebtors,
       overdueCount,
       paidCount,
+      dueTodayCount,
+      dueTodaySum: Math.round(dueTodaySum * 100) / 100,
       totalCount: customers.length,
     };
   }, [customers]);
@@ -75,6 +94,7 @@ export function DashboardPage({
 
     return customers.filter((c) => {
       if (filter === 'debt' && c.balance <= 0) return false;
+      if (filter === 'due_today' && !isCustomerDueTodayOrPast(c)) return false;
       if (filter === 'overdue' && !isCustomerOverdue(c)) return false;
       if (filter === 'paid' && c.balance > 0) return false;
 
@@ -89,19 +109,29 @@ export function DashboardPage({
   const filterTabs: Array<{ id: CustomerFilter; label: string; count: number; warn?: boolean }> = [
     { id: 'all', label: t.filterAll, count: stats.totalCount },
     { id: 'debt', label: t.filterDebt, count: stats.activeDebtors },
+    ...(stats.dueTodayCount > 0
+      ? [{ id: 'due_today' as const, label: t.filterDueToday, count: stats.dueTodayCount, warn: true }]
+      : []),
     { id: 'overdue', label: t.filterOverdue, count: stats.overdueCount, warn: stats.overdueCount > 0 },
     { id: 'paid', label: t.filterPaid, count: stats.paidCount },
   ];
 
+  const isDueTodayActive = filter === 'due_today';
+
   return (
     <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-40 safe-top">
-      <ShopHeader shop={shop} language={language} onOpenSettings={onOpenSettings} />
+      <ShopHeader
+        shop={shop}
+        language={language}
+        onOpenSettings={onOpenSettings}
+        onRequestUnlockOwner={onRequestUnlockOwner}
+      />
 
       {/* Hero KPI Card */}
-      <section aria-label={t.kpiTotalDebtLabel} className="hero-kpi mb-4 rounded-3xl p-5">
+      <section aria-label={t.kpiTotalDebtLabel} className="hero-kpi mb-3.5 rounded-3xl p-5">
         <p className="text-sm font-medium text-white/85">{t.kpiTotalDebtLabel}</p>
         <p className="mt-1 text-4xl font-extrabold tracking-tight tabular-nums">
-          {formatSomoni(stats.totalDebt, language)}
+          {privacyMode ? t.maskedAmount : formatSomoni(stats.totalDebt, language)}
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white">
@@ -113,6 +143,54 @@ export function DashboardPage({
           </span>
         </div>
       </section>
+
+      {/* Due Today Reminder Banner ("Сегодня должны вернуть") */}
+      {stats.dueTodayCount > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            triggerHapticImpact('light');
+            setFilter((prev) => (prev === 'due_today' ? 'all' : 'due_today'));
+          }}
+          aria-pressed={isDueTodayActive}
+          className={`mb-3.5 flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition-all active:scale-[0.99] ${
+            isDueTodayActive
+              ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] shadow-sm'
+              : 'border-amber-500/35 bg-[var(--warning-soft)] shadow-sm hover:border-amber-500/60'
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+              isDueTodayActive
+                ? 'bg-[var(--color-accent)] text-[var(--accent-text)]'
+                : 'bg-amber-500/20 text-[var(--warning-ink)]'
+            }`}
+          >
+            <CalendarClock className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p
+              className={`text-sm font-extrabold leading-snug tabular-nums ${
+                isDueTodayActive ? 'text-[var(--color-accent)]' : 'text-[var(--warning-ink)]'
+              }`}
+            >
+              {t.dueTodayBannerTitle(
+                privacyMode ? t.maskedAmount : formatSomoni(stats.dueTodaySum, language),
+                stats.dueTodayCount,
+              )}
+            </p>
+            <p className="mt-0.5 text-xs font-medium text-[var(--text-muted)]">
+              {isDueTodayActive ? t.dueTodayFilterActive : t.dueTodayBannerHint}
+            </p>
+          </div>
+          {isDueTodayActive ? (
+            <X className="h-4.5 w-4.5 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="h-4.5 w-4.5 shrink-0 text-[var(--warning-ink)]" aria-hidden="true" />
+          )}
+        </button>
+      )}
 
       {/* Instant Search */}
       <search className="mb-3">
@@ -151,7 +229,7 @@ export function DashboardPage({
         </div>
       </search>
 
-      {/* Filter Tabs (including Overdue >14 days) */}
+      {/* Filter Tabs (including Due Today & Overdue >14 days) */}
       <div
         role="tablist"
         aria-label={t.filterAll}
@@ -183,7 +261,7 @@ export function DashboardPage({
                   tab.warn && !active
                     ? 'bg-[var(--warning-soft)] text-[var(--warning-ink)]'
                     : active
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
                       : 'bg-[var(--border)]/60 text-[var(--text-muted)]'
                 }`}
               >
@@ -214,6 +292,7 @@ export function DashboardPage({
             const isCredit = customer.balance < 0;
             const overLimit = isOverCreditLimit(customer);
             const overdue = isCustomerOverdue(customer);
+            const dueNow = isCustomerDueTodayOrPast(customer);
             const subtitle = customer.phone
               ? formatTajikPhone(customer.phone)
               : customer.notes || t.noPhone;
@@ -252,6 +331,18 @@ export function DashboardPage({
                     <span className="text-[11px] font-medium text-[var(--text-muted)]/85">
                       {formatShortDate(customer.updated_at, language)}
                     </span>
+                    {hasDebt && customer.due_date && (
+                      <span
+                        className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          dueNow
+                            ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                            : 'bg-[var(--surface-subtle)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        <Calendar className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                        {t.dueDateChipPrefix(formatDueDateLabel(customer.due_date, language))}
+                      </span>
+                    )}
                     {overLimit && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500/20 to-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-700 dark:text-amber-300">
                         <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -274,17 +365,19 @@ export function DashboardPage({
                         hasDebt
                           ? 'text-[var(--danger-ink)]'
                           : isCredit
-                            ? 'text-[var(--accent)]'
+                            ? 'text-[var(--color-accent)]'
                             : 'text-[var(--success-ink)]'
                       }`}
                     >
-                      {formatSomoni(Math.abs(customer.balance), language)}
+                      {privacyMode
+                        ? t.maskedAmount
+                        : formatSomoni(Math.abs(customer.balance), language)}
                     </div>
                     <div className="mt-0.5 flex items-center justify-end gap-1 text-[11px] font-semibold">
                       {hasDebt ? (
                         <span className="text-[var(--danger-ink)]/85">{t.debtLabelShort}</span>
                       ) : isCredit ? (
-                        <span className="text-[var(--accent)]">{t.statusCredit}</span>
+                        <span className="text-[var(--color-accent)]">{t.statusCredit}</span>
                       ) : (
                         <span className="inline-flex items-center gap-0.5 text-[var(--success-ink)]">
                           <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
@@ -313,7 +406,7 @@ export function DashboardPage({
               triggerHapticImpact('medium');
               onOpenAddCustomer();
             }}
-            className="fab-shadow pointer-events-auto inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-bold text-[var(--accent-text)] transition-all hover:bg-[var(--accent-hover)] active:scale-95"
+            className="fab-shadow pointer-events-auto inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[var(--color-accent)] px-5 text-sm font-bold text-[var(--accent-text)] transition-all hover:bg-[var(--accent-hover)] active:scale-95"
           >
             <Plus className="h-5 w-5" aria-hidden="true" />
             <span>{t.addCustomerFab}</span>
