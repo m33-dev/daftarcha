@@ -6,9 +6,11 @@ export type TransactionType = 'debt' | 'payment';
 
 export type CustomerFilter = 'all' | 'debt' | 'due_today' | 'overdue' | 'paid';
 
+export type CustomerSort = 'debt_desc' | 'updated_desc' | 'name_asc';
+
 export type MainTab = 'debts' | 'cashbox' | 'procurement' | 'reports';
 
-export type ScreenName = MainTab | 'customer' | 'supplier' | 'settings';
+export type ScreenName = MainTab | 'all_customers' | 'customer' | 'supplier' | 'settings';
 
 export type CashEntryType = 'income' | 'expense';
 
@@ -188,6 +190,7 @@ export interface Supplier {
   name: string;
   phone: string;
   balance: number;
+  due_date: string | null;
   notes: string;
   updated_at: string;
   created_at: string;
@@ -207,6 +210,7 @@ export interface CreateSupplierInput {
   name: string;
   phone?: string;
   notes?: string;
+  due_date?: string | null;
   initialDebt?: number;
 }
 
@@ -214,6 +218,7 @@ export interface UpdateSupplierInput {
   name?: string;
   phone?: string;
   notes?: string;
+  due_date?: string | null;
 }
 
 export interface CreateSupplierTransactionInput {
@@ -221,6 +226,7 @@ export interface CreateSupplierTransactionInput {
   type: SupplierTransactionType;
   amount: number;
   comment?: string;
+  due_date?: string | null;
 }
 
 export interface ShoppingItem {

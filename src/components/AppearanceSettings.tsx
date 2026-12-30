@@ -14,7 +14,6 @@ import {
   ACCENT_PRESETS,
   useTheme,
   type FontScale,
-  type NavStyle,
   type ThemeMode,
 } from '../context/ThemeContext';
 import { formatSomoni, translations } from '../i18n/translations';
@@ -28,17 +27,7 @@ interface AppearanceSettingsProps {
 
 export function AppearanceSettings({ language, shopName }: AppearanceSettingsProps) {
   const t = translations[language];
-  const {
-    mode,
-    accent,
-    fontScale,
-    navStyle,
-    systemTheme,
-    setMode,
-    setAccent,
-    setFontScale,
-    setNavStyle,
-  } = useTheme();
+  const { mode, accent, fontScale, systemTheme, setMode, setAccent, setFontScale } = useTheme();
 
   const themeOptions: Array<{ id: ThemeMode; label: string; Icon: typeof Sun }> = [
     { id: 'light', label: t.settingsThemeLight, Icon: Sun },
@@ -55,11 +44,6 @@ export function AppearanceSettings({ language, shopName }: AppearanceSettingsPro
     { id: 'normal', label: t.settingsFontNormal, previewClass: 'text-xs' },
     { id: 'large', label: t.settingsFontLarge, previewClass: 'text-sm' },
     { id: 'xlarge', label: t.settingsFontXLarge, previewClass: 'text-base' },
-  ];
-
-  const navOptions: Array<{ id: NavStyle; label: string }> = [
-    { id: 'floating', label: t.settingsNavFloating },
-    { id: 'docked', label: t.settingsNavDocked },
   ];
 
   const systemStateLabel =
@@ -84,7 +68,7 @@ export function AppearanceSettings({ language, shopName }: AppearanceSettingsPro
       <div className="mb-5 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3">
         <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
           <span>{t.settingsPreviewLabel}</span>
-          <span className="truncate max-w-[140px] normal-case font-medium">{shopName}</span>
+          <span className="max-w-[140px] truncate font-medium normal-case">{shopName}</span>
         </div>
 
         {/* Mini KPI + Sample Row */}
@@ -112,14 +96,8 @@ export function AppearanceSettings({ language, shopName }: AppearanceSettingsPro
           </span>
         </div>
 
-        {/* Mini Bottom Nav Preview */}
-        <div
-          className={
-            navStyle === 'floating'
-              ? 'mx-2 rounded-full border border-black/10 bg-white/75 p-1 shadow-sm backdrop-blur-xl dark:border-white/15 dark:bg-zinc-900/75'
-              : '-mx-3 -mb-3 border-t border-black/10 bg-white/90 px-3 py-1.5 dark:border-white/12 dark:bg-zinc-950/90'
-          }
-        >
+        {/* Mini Floating Liquid Glass Dock Preview */}
+        <div className="mx-2 rounded-full border border-black/10 bg-white/75 p-1 shadow-sm backdrop-blur-xl dark:border-white/15 dark:bg-zinc-900/75">
           <div className="grid grid-cols-4 gap-1">
             {[
               { Icon: Users, active: true },
@@ -129,9 +107,7 @@ export function AppearanceSettings({ language, shopName }: AppearanceSettingsPro
             ].map(({ Icon, active }, idx) => (
               <div
                 key={idx}
-                className={`flex h-7 items-center justify-center ${
-                  navStyle === 'floating' ? 'rounded-full' : 'rounded-xl'
-                } ${
+                className={`flex h-7 items-center justify-center rounded-full ${
                   active
                     ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
                     : 'text-zinc-400 dark:text-zinc-500'
@@ -253,7 +229,7 @@ export function AppearanceSettings({ language, shopName }: AppearanceSettingsPro
       </div>
 
       {/* 3. Font Size */}
-      <div className="mb-5 flex flex-col gap-2">
+      <div className="flex flex-col gap-2">
         <div className="flex items-center gap-1.5">
           <Type className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
@@ -287,47 +263,9 @@ export function AppearanceSettings({ language, shopName }: AppearanceSettingsPro
                 }`}
               >
                 <span className={`font-extrabold leading-none ${opt.previewClass}`}>Аа</span>
-                <span className="text-[10px] font-semibold leading-tight text-center">
+                <span className="text-center text-[10px] font-semibold leading-tight">
                   {opt.label}
                 </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 4. Bottom Bar Style */}
-      <div className="flex flex-col gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          {t.settingsNavStyleLabel}
-        </span>
-
-        <div
-          role="radiogroup"
-          aria-label={t.settingsNavStyleLabel}
-          className="grid grid-cols-2 gap-1 rounded-2xl bg-[var(--surface-subtle)] p-1"
-        >
-          {navOptions.map((opt) => {
-            const active = navStyle === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => {
-                  if (!active) {
-                    triggerHapticSelection();
-                    setNavStyle(opt.id);
-                  }
-                }}
-                className={`min-h-11 rounded-xl px-2.5 text-xs font-bold transition-all active:scale-95 ${
-                  active
-                    ? 'bg-[var(--surface)] text-[var(--color-accent)] shadow-sm ring-1 ring-[var(--border)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                {opt.label}
               </button>
             );
           })}

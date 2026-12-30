@@ -17,13 +17,11 @@ export type ThemeMode = 'light' | 'dark' | 'auto';
 export type ResolvedTheme = 'light' | 'dark';
 export type AccentPreset = 'emerald' | 'blue' | 'violet' | 'amber' | 'rose';
 export type FontScale = 'normal' | 'large' | 'xlarge';
-export type NavStyle = 'floating' | 'docked';
 
 export interface AppearanceSettings {
   mode: ThemeMode;
   accent: AccentPreset;
   fontScale: FontScale;
-  navStyle: NavStyle;
 }
 
 export interface AccentPresetOption {
@@ -51,7 +49,6 @@ const DEFAULT_SETTINGS: AppearanceSettings = {
   mode: 'auto',
   accent: 'emerald',
   fontScale: 'normal',
-  navStyle: 'floating',
 };
 
 function isValidMode(val: unknown): val is ThemeMode {
@@ -72,10 +69,6 @@ function isValidFontScale(val: unknown): val is FontScale {
   return val === 'normal' || val === 'large' || val === 'xlarge';
 }
 
-function isValidNavStyle(val: unknown): val is NavStyle {
-  return val === 'floating' || val === 'docked';
-}
-
 function readStoredSettings(): AppearanceSettings {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -87,7 +80,6 @@ function readStoredSettings(): AppearanceSettings {
       fontScale: isValidFontScale(parsed.fontScale)
         ? parsed.fontScale
         : DEFAULT_SETTINGS.fontScale,
-      navStyle: isValidNavStyle(parsed.navStyle) ? parsed.navStyle : DEFAULT_SETTINGS.navStyle,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -109,7 +101,6 @@ interface ThemeContextValue extends AppearanceSettings {
   setMode: (mode: ThemeMode) => void;
   setAccent: (accent: AccentPreset) => void;
   setFontScale: (scale: FontScale) => void;
-  setNavStyle: (style: NavStyle) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -148,7 +139,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement;
     root.classList.toggle('dark', resolvedTheme === 'dark');
     root.dataset.accent = settings.accent;
-    root.dataset.navStyle = settings.navStyle;
+    delete root.dataset.navStyle;
     root.style.fontSize = FONT_SIZE_MAP[settings.fontScale];
 
     const csMeta = document.querySelector('meta[name="color-scheme"]');
@@ -177,10 +168,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setSettings((prev) => ({ ...prev, fontScale }));
   }, []);
 
-  const setNavStyle = useCallback((navStyle: NavStyle) => {
-    setSettings((prev) => ({ ...prev, navStyle }));
-  }, []);
-
   const value = useMemo<ThemeContextValue>(
     () => ({
       ...settings,
@@ -189,9 +176,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setMode,
       setAccent,
       setFontScale,
-      setNavStyle,
     }),
-    [settings, resolvedTheme, systemTheme, setMode, setAccent, setFontScale, setNavStyle],
+    [settings, resolvedTheme, systemTheme, setMode, setAccent, setFontScale],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

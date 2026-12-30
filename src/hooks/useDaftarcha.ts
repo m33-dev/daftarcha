@@ -771,6 +771,7 @@ export function useDaftarcha() {
       type: SupplierTransactionType,
       amount: number,
       comment: string,
+      dueDate?: string | null,
     ): Promise<boolean> => {
       if (!shop) return false;
       setIsSaving(true);
@@ -780,6 +781,7 @@ export function useDaftarcha() {
           type,
           amount,
           comment,
+          due_date: type === 'goods_received' ? dueDate : undefined,
         });
         setSuppliers((prev) =>
           sortByUpdatedDesc(prev.map((s) => (s.id === supplierId ? supplier : s))),

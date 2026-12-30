@@ -1,5 +1,5 @@
 import { translations } from '../i18n/translations';
-import type { CashEntry, CashPeriod, Customer, Language } from '../types';
+import type { CashEntry, CashPeriod, Customer, Language, Supplier } from '../types';
 
 const MS_PER_DAY = 86_400_000;
 export const OVERDUE_DAYS = 14;
@@ -30,6 +30,22 @@ export function nextFirstOfMonthDateString(): string {
 export function isCustomerDueTodayOrPast(customer: Customer): boolean {
   if (customer.balance <= 0 || !customer.due_date) return false;
   return customer.due_date <= toLocalDateString();
+}
+
+export type SupplierDueStatus = 'overdue' | 'soon' | 'upcoming' | null;
+
+export function getSupplierDueStatus(supplier: Supplier): SupplierDueStatus {
+  if (supplier.balance <= 0 || !supplier.due_date) return null;
+  const today = toLocalDateString();
+  if (supplier.due_date < today) return 'overdue';
+  const tomorrow = addDaysDateString(1);
+  if (supplier.due_date <= tomorrow) return 'soon';
+  return 'upcoming';
+}
+
+export function isSupplierDueTodayOrPast(supplier: Supplier): boolean {
+  if (supplier.balance <= 0 || !supplier.due_date) return false;
+  return supplier.due_date <= toLocalDateString();
 }
 
 export function formatDueDateLabel(dueDate: string | null | undefined, lang: Language): string {

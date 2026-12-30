@@ -261,12 +261,27 @@ export interface TranslationDict {
   settingsFontNormal: string;
   settingsFontLarge: string;
   settingsFontXLarge: string;
-  settingsNavStyleLabel: string;
-  settingsNavFloating: string;
-  settingsNavDocked: string;
   settingsPreviewLabel: string;
   settingsPreviewSampleName: string;
   settingsPreviewSampleAction: string;
+
+  // v6.0: Compact Dashboard, All Customers Page & Supplier Due Dates
+  dashboardRecentTitle: string;
+  allCustomersBtn: (count: number) => string;
+  allCustomersTitle: string;
+  allCustomersSortLabel: string;
+  allCustomersSortDebt: string;
+  allCustomersSortUpdated: string;
+  allCustomersSortName: string;
+  allCustomersLoadMore: (remaining: number) => string;
+  allCustomersShowingCount: (shown: number, total: number) => string;
+  supplierDueDateLabel: string;
+  dueDateIn14Days: string;
+  supplierDueBannerTitle: (amount: string, count: number) => string;
+  supplierDueBannerHint: string;
+  supplierDueFilterActive: string;
+  supplierDueOverduePrefix: (dateLabel: string) => string;
+  supplierDuePayPrefix: (dateLabel: string) => string;
   settingsLanguageSection: string;
   settingsLanguageHint: string;
   settingsShopSection: string;
@@ -744,7 +759,7 @@ export const translations: Record<Language, TranslationDict> = {
     // Settings
     settingsTitle: 'Танзимот',
     settingsAppearanceSection: 'Намуди зоҳирӣ',
-    settingsAppearanceHint: 'Мавзӯъ, ранги асосӣ, андозаи матн ва услуби панел.',
+    settingsAppearanceHint: 'Мавзӯъ, ранги асосӣ ва андозаи матн.',
     settingsThemeModeLabel: 'Мавзӯи экран',
     settingsThemeLight: 'Равшан',
     settingsThemeDark: 'Торик',
@@ -762,12 +777,26 @@ export const translations: Record<Language, TranslationDict> = {
     settingsFontNormal: 'Оддӣ',
     settingsFontLarge: 'Калон',
     settingsFontXLarge: 'Хеле калон',
-    settingsNavStyleLabel: 'Намуди панели поён',
-    settingsNavFloating: 'iOS Шиновар',
-    settingsNavDocked: 'Классикӣ',
     settingsPreviewLabel: 'Пешнамоиши зинда',
     settingsPreviewSampleName: 'Фарҳод Раҳимов',
     settingsPreviewSampleAction: 'Қарз',
+
+    dashboardRecentTitle: 'Мизоҷони охирин',
+    allCustomersBtn: (count) => `Ҳамаи мизоҷон (${count})`,
+    allCustomersTitle: 'Ҳамаи мизоҷон',
+    allCustomersSortLabel: 'Тартиб',
+    allCustomersSortDebt: 'Аз рӯи қарз (аввал калонҳо)',
+    allCustomersSortUpdated: 'Аз рӯи санаи навсозӣ',
+    allCustomersSortName: 'Аз рӯи алифбо',
+    allCustomersLoadMore: (remaining) => `Бештар нишон додан (+${Math.min(20, remaining)})`,
+    allCustomersShowingCount: (shown, total) => `Нишон дода шуд: ${shown} аз ${total}`,
+    supplierDueDateLabel: 'Мӯҳлати пардохт (ихтиёрӣ)',
+    dueDateIn14Days: 'Пас аз 14 рӯз',
+    supplierDueBannerTitle: (amount, count) => `Вақти пардохт ба таъминкунандагон: ${amount} (${count})`,
+    supplierDueBannerHint: 'Барои дидани таъминкунандагони мӯҳлаташон расида пахш кунед',
+    supplierDueFilterActive: 'Танҳо таъминкунандагони мӯҳлаташон расида',
+    supplierDueOverduePrefix: (dateLabel) => `Гузашт · ${dateLabel}`,
+    supplierDuePayPrefix: (dateLabel) => `Пардохт: ${dateLabel}`,
     settingsLanguageSection: 'Забони барнома',
     settingsLanguageHint: 'Ҳамаи тугмаҳо, бахшҳо ва матни ёдовариҳо дарҳол иваз мешаванд.',
     settingsShopSection: 'Мағоза',
@@ -1245,7 +1274,7 @@ export const translations: Record<Language, TranslationDict> = {
     // Settings
     settingsTitle: 'Настройки',
     settingsAppearanceSection: 'Оформление',
-    settingsAppearanceHint: 'Тема, акцентный цвет, размер шрифта и стиль нижней панели.',
+    settingsAppearanceHint: 'Тема, акцентный цвет и размер шрифта.',
     settingsThemeModeLabel: 'Тема экрана',
     settingsThemeLight: 'Светлая',
     settingsThemeDark: 'Тёмная',
@@ -1263,12 +1292,26 @@ export const translations: Record<Language, TranslationDict> = {
     settingsFontNormal: 'Обычный',
     settingsFontLarge: 'Крупный',
     settingsFontXLarge: 'Очень крупный',
-    settingsNavStyleLabel: 'Стиль нижней панели',
-    settingsNavFloating: 'iOS Парящая',
-    settingsNavDocked: 'Классическая',
     settingsPreviewLabel: 'Живое превью',
     settingsPreviewSampleName: 'Фарҳод Раҳимов',
     settingsPreviewSampleAction: 'Долг',
+
+    dashboardRecentTitle: 'Недавние клиенты',
+    allCustomersBtn: (count) => `Все клиенты (${count})`,
+    allCustomersTitle: 'Все клиенты',
+    allCustomersSortLabel: 'Сортировка',
+    allCustomersSortDebt: 'По долгу (сначала крупные)',
+    allCustomersSortUpdated: 'По дате обновления',
+    allCustomersSortName: 'По алфавиту',
+    allCustomersLoadMore: (remaining) => `Показать ещё (+${Math.min(20, remaining)})`,
+    allCustomersShowingCount: (shown, total) => `Показано: ${shown} из ${total}`,
+    supplierDueDateLabel: 'Когда оплатить (необязательно)',
+    dueDateIn14Days: 'Через 14 дней',
+    supplierDueBannerTitle: (amount, count) => `Пора оплатить поставщикам: ${amount} (${count})`,
+    supplierDueBannerHint: 'Нажмите, чтобы отфильтровать срочные оплаты',
+    supplierDueFilterActive: 'Показаны только поставщики со сроком оплаты',
+    supplierDueOverduePrefix: (dateLabel) => `Просрочено · ${dateLabel}`,
+    supplierDuePayPrefix: (dateLabel) => `Оплатить: ${dateLabel}`,
     settingsLanguageSection: 'Язык интерфейса',
     settingsLanguageHint: 'Все надписи, категории и шаблоны напоминаний переключаются мгновенно.',
     settingsShopSection: 'Магазин',

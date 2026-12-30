@@ -41,6 +41,7 @@ export function CashEntryModal({
   onSubmit,
 }: CashEntryModalProps) {
   const t = translations[lang];
+  const formId = useId();
   const commentId = useId();
   const amountRef = useRef<HTMLInputElement>(null);
 
@@ -89,8 +90,23 @@ export function CashEntryModal({
       onClose={onClose}
       title={isIncome ? t.cashModalIncomeTitle : t.cashModalExpenseTitle}
       closeLabel={t.close}
+      footer={
+        <button
+          type="submit"
+          form={formId}
+          disabled={isSaving}
+          className={`inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-base font-bold text-white shadow-sm transition-all active:scale-[0.98] disabled:opacity-60 ${
+            isIncome
+              ? 'bg-[var(--success)] hover:bg-[var(--success-hover)]'
+              : 'bg-[var(--danger)] hover:bg-[var(--danger-hover)]'
+          }`}
+        >
+          <Check className="h-5 w-5" aria-hidden="true" />
+          {isSaving ? t.saving : t.save}
+        </button>
+      }
     >
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <form id={formId} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         {/* Amount with Built-in Calculator */}
         <AmountInputWithCalc
           inputRef={amountRef}
@@ -196,19 +212,6 @@ export function CashEntryModal({
             className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[var(--text)] placeholder:text-[var(--text-muted)]/70"
           />
         </div>
-
-        <button
-          type="submit"
-          disabled={isSaving}
-          className={`mt-1 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-base font-bold text-white transition-all active:scale-[0.98] disabled:opacity-60 ${
-            isIncome
-              ? 'bg-[var(--success)] hover:bg-[var(--success-hover)]'
-              : 'bg-[var(--danger)] hover:bg-[var(--danger-hover)]'
-          }`}
-        >
-          <Check className="h-5 w-5" aria-hidden="true" />
-          {isSaving ? t.saving : t.save}
-        </button>
       </form>
     </ModalSheet>
   );

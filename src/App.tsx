@@ -20,6 +20,7 @@ import {
   syncTelegramBackButton,
   triggerHapticNotification,
 } from './lib/telegram';
+import { AllCustomersPage } from './pages/AllCustomersPage';
 import { CashboxPage } from './pages/CashboxPage';
 import { CustomerDetailPage } from './pages/CustomerDetailPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -35,6 +36,7 @@ import type {
   CreateCustomerInput,
   CreateSupplierInput,
   Customer,
+  CustomerFilter,
   MainTab,
   ProcurementSubTab,
   ScreenName,
@@ -165,6 +167,10 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
 
   const [screen, setScreen] = useState<ScreenName>('debts');
   const [returnTab, setReturnTab] = useState<MainTab>('debts');
+  const [customerOriginScreen, setCustomerOriginScreen] = useState<
+    'debts' | 'all_customers' | 'reports'
+  >('debts');
+  const [allCustomersFilter, setAllCustomersFilter] = useState<CustomerFilter>('all');
   const [procurementSubTab, setProcurementSubTab] = useState<ProcurementSubTab>('shopping');
 
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -248,6 +254,15 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
       setEditingSupplier(null);
       return;
     }
+    if (screen === 'customer') {
+      setScreen(customerOriginScreen);
+      setSelectedCustomerId(null);
+      return;
+    }
+    if (screen === 'all_customers') {
+      setScreen('debts');
+      return;
+    }
     setScreen(returnTab);
     setSelectedCustomerId(null);
     setSelectedSupplierId(null);
@@ -260,6 +275,8 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     supplierTxModalState.open,
     customerModalOpen,
     supplierModalOpen,
+    screen,
+    customerOriginScreen,
     returnTab,
   ]);
 
@@ -324,8 +341,21 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     window.scrollTo({ top: 0 });
   };
 
-  const handleOpenCustomerDetail = (customerId: string, originTab: MainTab) => {
-    setReturnTab(originTab);
+  const handleOpenAllCustomers = (initialFilter: CustomerFilter = 'all') => {
+    setReturnTab('debts');
+    setAllCustomersFilter(initialFilter);
+    setScreen('all_customers');
+    window.scrollTo({ top: 0 });
+  };
+
+  const handleOpenCustomerDetail = (
+    customerId: string,
+    originScreen: 'debts' | 'all_customers' | 'reports',
+  ) => {
+    setCustomerOriginScreen(originScreen);
+    if (originScreen === 'debts' || originScreen === 'reports') {
+      setReturnTab(originScreen);
+    }
     setSelectedCustomerId(customerId);
     setScreen('customer');
     window.scrollTo({ top: 0 });
@@ -405,13 +435,18 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     }
   };
 
-  const handleSupplierTxSubmit = async (amount: number, comment: string) => {
+  const handleSupplierTxSubmit = async (
+    amount: number,
+    comment: string,
+    dueDate: string | null,
+  ) => {
     if (!selectedSupplier) return;
     const ok = await recordSupplierTransaction(
       selectedSupplier.id,
       supplierTxModalState.type,
       amount,
       comment,
+      dueDate,
     );
     if (ok) {
       setSupplierTxModalState((prev) => ({ ...prev, open: false }));
@@ -519,6 +554,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           customers={customers}
           language={language}
           onSelectCustomer={(id) => handleOpenCustomerDetail(id, 'debts')}
+          onOpenAllCustomers={handleOpenAllCustomers}
           onOpenAddCustomer={() => {
             setEditingCustomer(null);
             setCustomerModalOpen(true);
@@ -527,6 +563,24 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           onOpenQuickQr={() => setQuickQrOpen(true)}
           onOpenSettings={handleOpenSettings}
           onRequestUnlockOwner={handleRequestUnlockOwner}
+        />
+      )}
+
+      {screen === 'all_customers' && (
+        <AllCustomersPage
+          customers={customers}
+          language={language}
+          initialFilter={allCustomersFilter}
+          onBack={() => {
+            setScreen('debts');
+            window.scrollTo({ top: 0 });
+          }}
+          onSelectCustomer={(id) => handleOpenCustomerDetail(id, 'all_customers')}
+          onOpenAddCustomer={() => {
+            setEditingCustomer(null);
+            setCustomerModalOpen(true);
+          }}
+          onOpenVoiceInput={() => setVoiceModalOpen(true)}
         />
       )}
 
@@ -591,7 +645,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           language={language}
           isSaving={isSaving}
           onBack={() => {
-            setScreen(returnTab);
+            setScreen(customerOriginScreen);
             setSelectedCustomerId(null);
           }}
           onLoadTransactions={loadCustomerTransactions}
@@ -710,6 +764,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           type={supplierTxModalState.type}
           supplierName={selectedSupplier.name}
           supplierBalance={selectedSupplier.balance}
+          initialDueDate={selectedSupplier.due_date}
           lang={language}
           isSaving={isSaving}
           onClose={() => setSupplierTxModalState((prev) => ({ ...prev, open: false }))}

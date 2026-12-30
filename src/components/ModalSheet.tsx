@@ -7,6 +7,7 @@ interface ModalSheetProps {
   title: string;
   closeLabel: string;
   variant?: 'sheet' | 'centered';
+  footer?: ReactNode;
   children: ReactNode;
 }
 
@@ -16,6 +17,7 @@ export function ModalSheet({
   title,
   closeLabel,
   variant = 'sheet',
+  footer,
   children,
 }: ModalSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -91,12 +93,12 @@ export function ModalSheet({
       {...({ closedby: 'any' } as Record<string, string>)}
     >
       {variant === 'sheet' && (
-        <div className="flex justify-center pt-2.5 pb-1 sm:hidden" aria-hidden="true">
+        <div className="flex shrink-0 justify-center pt-2.5 pb-1 sm:hidden" aria-hidden="true">
           <div className="h-1.5 w-11 rounded-full bg-[var(--border-strong)]" />
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-3 px-5 pt-3 pb-2">
+      <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-3 pb-2">
         <h1
           id={titleId}
           className="text-lg font-bold tracking-tight text-[var(--text)]"
@@ -114,11 +116,24 @@ export function ModalSheet({
       </div>
 
       <div
-        className="px-5 pt-1"
-        style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))' }}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1"
+        style={
+          footer
+            ? { paddingBottom: '1rem' }
+            : { paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))' }
+        }
       >
         {children}
       </div>
+
+      {footer && (
+        <div
+          className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-5 pt-3"
+          style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' }}
+        >
+          {footer}
+        </div>
+      )}
     </dialog>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowLeft,
+  Calendar,
   CheckCircle2,
   PackagePlus,
   Pencil,
@@ -18,6 +19,7 @@ import type {
   SupplierTransaction,
   SupplierTransactionType,
 } from '../types';
+import { formatDueDateLabel, getSupplierDueStatus } from '../utils/finance';
 import { formatTajikPhone, formatTelHref } from '../utils/whatsapp';
 
 interface SupplierDetailPageProps {
@@ -75,6 +77,7 @@ export function SupplierDetailPage({
   }
 
   const hasDebt = supplier.balance > 0;
+  const dueStatus = getSupplierDueStatus(supplier);
   const formattedPhone = formatTajikPhone(supplier.phone);
   const telHref = formatTelHref(supplier.phone);
 
@@ -142,12 +145,30 @@ export function SupplierDetailPage({
         >
           {privacyMode ? t.maskedAmount : formatSomoni(Math.abs(supplier.balance), language)}
         </p>
-        {!hasDebt && (
-          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--success-soft)] px-3 py-1 text-xs font-semibold text-[var(--success-ink)]">
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {t.supplierSettledHint}
-          </p>
-        )}
+        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+          {!hasDebt && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--success-soft)] px-3 py-1 text-xs font-semibold text-[var(--success-ink)]">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {t.supplierSettledHint}
+            </span>
+          )}
+          {hasDebt && supplier.due_date && (
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
+                dueStatus === 'overdue'
+                  ? 'bg-[var(--danger-soft)] text-[var(--danger-ink)]'
+                  : dueStatus === 'soon'
+                    ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                    : 'bg-[var(--surface-subtle)] text-[var(--text-muted)]'
+              }`}
+            >
+              <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {dueStatus === 'overdue'
+                ? t.supplierDueOverduePrefix(formatDueDateLabel(supplier.due_date, language))
+                : t.supplierDuePayPrefix(formatDueDateLabel(supplier.due_date, language))}
+            </span>
+          )}
+        </div>
 
         <div className="mt-5 grid grid-cols-2 gap-2.5">
           <button

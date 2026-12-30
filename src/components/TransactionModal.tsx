@@ -36,6 +36,7 @@ export function TransactionModal({
   onSubmit,
 }: TransactionModalProps) {
   const t = translations[lang];
+  const formId = useId();
   const commentId = useId();
   const customDateId = useId();
   const amountInputRef = useRef<HTMLInputElement>(null);
@@ -118,8 +119,23 @@ export function TransactionModal({
       onClose={onClose}
       title={isDebt ? t.txModalDebtTitle : t.txModalPaymentTitle}
       closeLabel={t.close}
+      footer={
+        <button
+          type="submit"
+          form={formId}
+          disabled={isSaving}
+          className={`inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-base font-bold text-white shadow-sm transition-all active:scale-[0.98] disabled:opacity-60 ${
+            isDebt
+              ? 'bg-[var(--danger)] hover:bg-[var(--danger-hover)]'
+              : 'bg-[var(--success)] hover:bg-[var(--success-hover)]'
+          }`}
+        >
+          <Check className="h-5 w-5" aria-hidden="true" />
+          {isSaving ? t.saving : t.save}
+        </button>
+      }
     >
-      <div className="mb-4 flex items-center gap-2 text-sm text-[var(--text-muted)]">
+      <div className="mb-3.5 flex items-center gap-2 text-sm text-[var(--text-muted)]">
         <span
           className={`inline-flex h-7 w-7 items-center justify-center rounded-full ${
             isDebt
@@ -138,7 +154,7 @@ export function TransactionModal({
         <span className="shrink-0 tabular-nums">{formatSomoni(customerBalance, lang)}</span>
       </div>
 
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <form id={formId} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <AmountInputWithCalc
           inputRef={amountInputRef}
           label={t.txAmountLabel}
@@ -287,19 +303,6 @@ export function TransactionModal({
             className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[var(--text)] placeholder:text-[var(--text-muted)]/70"
           />
         </div>
-
-        <button
-          type="submit"
-          disabled={isSaving}
-          className={`mt-1 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-base font-bold text-white transition-all active:scale-[0.98] disabled:opacity-60 ${
-            isDebt
-              ? 'bg-[var(--danger)] hover:bg-[var(--danger-hover)]'
-              : 'bg-[var(--success)] hover:bg-[var(--success-hover)]'
-          }`}
-        >
-          <Check className="h-5 w-5" aria-hidden="true" />
-          {isSaving ? t.saving : t.save}
-        </button>
       </form>
     </ModalSheet>
   );

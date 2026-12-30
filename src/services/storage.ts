@@ -22,7 +22,7 @@ import type {
   UpdateSupplierInput,
   UserRole,
 } from '../types';
-import { roundMoney, toLocalDateString } from '../utils/finance';
+import { addDaysDateString, roundMoney, toLocalDateString } from '../utils/finance';
 import { generateDemoQrDataUrl, isValidPaymentBank } from '../utils/paymentQr';
 import { normalizeTajikPhone } from '../utils/whatsapp';
 
@@ -41,6 +41,7 @@ interface DemoDatabase {
   v3Seeded?: boolean;
   v4Seeded?: boolean;
   v5Seeded?: boolean;
+  v6Seeded?: boolean;
 }
 
 export type OfflineQueueItem =
@@ -453,6 +454,7 @@ function seedV2Collections(shopId: string): {
     phone: '992900445566',
     notes: 'Орд, биринҷ ва макарон · Қатори 4',
     balance: 1850,
+    due_date: toLocalDateString(),
     created_at: daysAgo(20),
     updated_at: daysAgo(1, 2),
   };
@@ -464,6 +466,7 @@ function seedV2Collections(shopId: string): {
     phone: '992917332211',
     notes: 'Бозори Саховат, анбори 7',
     balance: 640,
+    due_date: addDaysDateString(4),
     created_at: daysAgo(15),
     updated_at: daysAgo(2, 1),
   };
@@ -757,6 +760,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
     v3Seeded: true,
     v4Seeded: true,
     v5Seeded: true,
+    v6Seeded: true,
   };
 }
 
@@ -808,7 +812,12 @@ function readDemoDb(): DemoDatabase {
           }))
         : [],
       cash_entries: Array.isArray(parsed.cash_entries) ? parsed.cash_entries : [],
-      suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : [],
+      suppliers: Array.isArray(parsed.suppliers)
+        ? parsed.suppliers.map((s) => ({
+            ...s,
+            due_date: s.due_date ?? null,
+          }))
+        : [],
       supplier_transactions: Array.isArray(parsed.supplier_transactions)
         ? parsed.supplier_transactions
         : [],
@@ -817,6 +826,7 @@ function readDemoDb(): DemoDatabase {
       v3Seeded: parsed.v3Seeded,
       v4Seeded: parsed.v4Seeded,
       v5Seeded: parsed.v5Seeded,
+      v6Seeded: parsed.v6Seeded,
     };
 
     let mutated = false;
@@ -862,6 +872,17 @@ function readDemoDb(): DemoDatabase {
       mutated = true;
     }
 
+    // Upgrade existing v5 Demo users so the first owed supplier has due_date = today
+    if (db.shop && !db.v6Seeded) {
+      const todayStr = toLocalDateString();
+      const owedSuppliers = db.suppliers.filter((s) => s.balance > 0);
+      if (owedSuppliers.length > 0 && !owedSuppliers.some((s) => s.due_date)) {
+        owedSuppliers[0].due_date = todayStr;
+      }
+      db.v6Seeded = true;
+      mutated = true;
+    }
+
     if (mutated) writeDemoDb(db);
     return db;
   } catch {
@@ -899,7 +920,11 @@ function recalculateDemoCustomer(
   return attachCustomerPaymentMeta([{ ...customer }], txs)[0];
 }
 
-function recalculateDemoSupplier(db: DemoDatabase, supplierId: string): Supplier {
+function recalculateDemoSupplier(
+  db: DemoDatabase,
+  supplierId: string,
+  newDueDate?: string | null,
+): Supplier {
   const supplier = db.suppliers.find((s) => s.id === supplierId);
   if (!supplier) throw new Error('Supplier not found');
   const txs = db.supplier_transactions.filter((tx) => tx.supplier_id === supplierId);
@@ -909,6 +934,11 @@ function recalculateDemoSupplier(db: DemoDatabase, supplierId: string): Supplier
     0,
   );
   supplier.balance = roundMoney(balance);
+  if (supplier.balance <= 0) {
+    supplier.due_date = null;
+  } else if (newDueDate !== undefined) {
+    supplier.due_date = newDueDate;
+  }
   supplier.updated_at = new Date().toISOString();
   return { ...supplier };
 }
@@ -1008,6 +1038,7 @@ function normalizeSupplierRow(row: Record<string, unknown>): Supplier {
     name: String(row.name ?? ''),
     phone: String(row.phone ?? ''),
     balance: roundMoney(Number(row.balance ?? 0)),
+    due_date: row.due_date ? String(row.due_date).slice(0, 10) : null,
     notes: String(row.notes ?? ''),
     updated_at: String(row.updated_at ?? new Date().toISOString()),
     created_at: String(row.created_at ?? new Date().toISOString()),
@@ -1844,6 +1875,7 @@ export async function createSupplier(
   const phone = normalizeTajikPhone(input.phone ?? '');
   const notes = (input.notes ?? '').trim();
   const initialDebt = input.initialDebt && input.initialDebt > 0 ? roundMoney(input.initialDebt) : 0;
+  const dueDate = input.due_date ? input.due_date.slice(0, 10) : null;
 
   if (IS_DEMO_MODE) {
     const db = readDemoDb();
@@ -1854,6 +1886,7 @@ export async function createSupplier(
       name,
       phone,
       balance: 0,
+      due_date: initialDebt > 0 ? dueDate : null,
       notes,
       created_at: now,
       updated_at: now,
@@ -1872,7 +1905,7 @@ export async function createSupplier(
         created_at: now,
       };
       db.supplier_transactions.push(initialTransaction);
-      const updated = recalculateDemoSupplier(db, supplier.id);
+      const updated = recalculateDemoSupplier(db, supplier.id, dueDate);
       writeDemoDb(db);
       return { supplier: updated, initialTransaction };
     }
@@ -1888,6 +1921,7 @@ export async function createSupplier(
       shop_id: shopId,
       name,
       phone: phone || null,
+      due_date: initialDebt > 0 ? dueDate : null,
       notes: notes || null,
     })
     .select('*')
@@ -1903,6 +1937,7 @@ export async function createSupplier(
       type: 'goods_received',
       amount: initialDebt,
       comment: translations[lang].supplierInitialDebtComment,
+      due_date: dueDate,
     });
     supplier = added.supplier;
     initialTransaction = added.transaction;
@@ -1926,6 +1961,9 @@ export async function updateSupplier(
     if (patch.name !== undefined) supplier.name = patch.name.trim();
     if (normalizedPhone !== undefined) supplier.phone = normalizedPhone;
     if (patch.notes !== undefined) supplier.notes = patch.notes.trim();
+    if (patch.due_date !== undefined) {
+      supplier.due_date = supplier.balance > 0 && patch.due_date ? patch.due_date.slice(0, 10) : null;
+    }
     supplier.updated_at = new Date().toISOString();
     writeDemoDb(db);
     return { ...supplier };
@@ -1936,6 +1974,9 @@ export async function updateSupplier(
   if (patch.name !== undefined) payload.name = patch.name.trim();
   if (normalizedPhone !== undefined) payload.phone = normalizedPhone || null;
   if (patch.notes !== undefined) payload.notes = patch.notes.trim() || null;
+  if (patch.due_date !== undefined) {
+    payload.due_date = patch.due_date ? patch.due_date.slice(0, 10) : null;
+  }
 
   const { data, error } = await supabase
     .from('suppliers')
@@ -1997,6 +2038,12 @@ export async function addSupplierTransaction(
 ): Promise<{ transaction: SupplierTransaction; supplier: Supplier }> {
   const amount = roundMoney(input.amount);
   const comment = (input.comment ?? '').trim();
+  const nextDueDate =
+    input.type === 'goods_received' && input.due_date !== undefined
+      ? input.due_date
+        ? input.due_date.slice(0, 10)
+        : null
+      : undefined;
 
   if (IS_DEMO_MODE) {
     const db = readDemoDb();
@@ -2010,7 +2057,7 @@ export async function addSupplierTransaction(
       created_at: new Date().toISOString(),
     };
     db.supplier_transactions.push(transaction);
-    const supplier = recalculateDemoSupplier(db, input.supplier_id);
+    const supplier = recalculateDemoSupplier(db, input.supplier_id, nextDueDate);
     writeDemoDb(db);
     return { transaction, supplier };
   }
@@ -2039,9 +2086,32 @@ export async function addSupplierTransaction(
 
   if (supError) throw supError;
 
+  let supplier = normalizeSupplierRow(supData as Record<string, unknown>);
+
+  // Apply due_date on goods_received when still owed, or clear when settled (balance <= 0)
+  if (supplier.balance <= 0 && supplier.due_date !== null) {
+    const { data: cleared } = await supabase
+      .from('suppliers')
+      .update({ due_date: null })
+      .eq('id', input.supplier_id)
+      .eq('shop_id', shopId)
+      .select('*')
+      .single();
+    if (cleared) supplier = normalizeSupplierRow(cleared as Record<string, unknown>);
+  } else if (supplier.balance > 0 && nextDueDate !== undefined) {
+    const { data: updatedDue } = await supabase
+      .from('suppliers')
+      .update({ due_date: nextDueDate })
+      .eq('id', input.supplier_id)
+      .eq('shop_id', shopId)
+      .select('*')
+      .single();
+    if (updatedDue) supplier = normalizeSupplierRow(updatedDue as Record<string, unknown>);
+  }
+
   return {
     transaction: normalizeSupplierTransactionRow(txData as Record<string, unknown>),
-    supplier: normalizeSupplierRow(supData as Record<string, unknown>),
+    supplier,
   };
 }
 

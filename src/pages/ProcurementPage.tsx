@@ -1,5 +1,7 @@
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import {
+  Calendar,
+  CalendarClock,
   CheckCircle2,
   ChevronRight,
   ClipboardList,
@@ -11,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ShopHeader } from '../components/ShopHeader';
 import { useSecurity } from '../context/SecurityContext';
+import { useScrollDirection } from '../hooks/useScrollDirection';
 import { formatShortDate, formatSomoni, translations } from '../i18n/translations';
 import { openExternalUrl, triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type {
@@ -21,6 +24,11 @@ import type {
   ShoppingItem,
   Supplier,
 } from '../types';
+import {
+  formatDueDateLabel,
+  getSupplierDueStatus,
+  isSupplierDueTodayOrPast,
+} from '../utils/finance';
 import { buildShoppingListWhatsAppUrl, formatTajikPhone } from '../utils/whatsapp';
 
 interface ProcurementPageProps {
@@ -62,11 +70,13 @@ export function ProcurementPage({
 }: ProcurementPageProps) {
   const t = translations[language];
   const { privacyMode } = useSecurity();
+  const { isVisible: fabVisible } = useScrollDirection();
   const itemInputId = useId();
   const qtyInputId = useId();
 
   const [itemName, setItemName] = useState('');
   const [quantity, setQuantity] = useState('');
+  const [onlyDueSuppliers, setOnlyDueSuppliers] = useState(false);
 
   const shoppingStats = useMemo(() => {
     const unbought = shoppingList.filter((i) => !i.is_bought).length;
@@ -77,18 +87,31 @@ export function ProcurementPage({
   const supplierStats = useMemo(() => {
     let totalOwed = 0;
     let withDebt = 0;
+    let dueCount = 0;
+    let dueSum = 0;
     for (const s of suppliers) {
       if (s.balance > 0) {
         totalOwed += s.balance;
         withDebt += 1;
+        if (isSupplierDueTodayOrPast(s)) {
+          dueCount += 1;
+          dueSum += s.balance;
+        }
       }
     }
     return {
       totalOwed: Math.round(totalOwed * 100) / 100,
       withDebt,
+      dueCount,
+      dueSum: Math.round(dueSum * 100) / 100,
       total: suppliers.length,
     };
   }, [suppliers]);
+
+  const displayedSuppliers = useMemo(() => {
+    if (!onlyDueSuppliers || supplierStats.dueCount === 0) return suppliers;
+    return suppliers.filter((s) => isSupplierDueTodayOrPast(s));
+  }, [suppliers, onlyDueSuppliers, supplierStats.dueCount]);
 
   const handleAddItem = async (e: FormEvent) => {
     e.preventDefault();
@@ -113,6 +136,8 @@ export function ProcurementPage({
     const url = buildShoppingListWhatsAppUrl(shoppingList, shop.name, language);
     openExternalUrl(url, false);
   };
+
+  const isDueFilterActive = onlyDueSuppliers && supplierStats.dueCount > 0;
 
   return (
     <div
@@ -297,7 +322,7 @@ export function ProcurementPage({
                       <div
                         className={`text-sm font-semibold ${
                           item.is_bought
-                            ? 'line-through text-[var(--text-muted)]'
+                            ? 'text-[var(--text-muted)] line-through'
                             : 'text-[var(--text)]'
                         }`}
                       >
@@ -348,7 +373,60 @@ export function ProcurementPage({
             </div>
           </section>
 
-          {suppliers.length === 0 ? (
+          {/* Supplier Payment Due Reminder Banner ("Пора оплатить поставщикам") */}
+          {supplierStats.dueCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticImpact('light');
+                setOnlyDueSuppliers((prev) => !prev);
+              }}
+              aria-pressed={isDueFilterActive}
+              className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition-all active:scale-[0.99] ${
+                isDueFilterActive
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] shadow-sm'
+                  : 'border-amber-500/35 bg-[var(--warning-soft)] shadow-sm hover:border-amber-500/60'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                  isDueFilterActive
+                    ? 'bg-[var(--color-accent)] text-[var(--accent-text)]'
+                    : 'bg-amber-500/20 text-[var(--warning-ink)]'
+                }`}
+              >
+                <CalendarClock className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p
+                  className={`text-sm font-extrabold leading-snug tabular-nums ${
+                    isDueFilterActive
+                      ? 'text-[var(--color-accent)]'
+                      : 'text-[var(--warning-ink)]'
+                  }`}
+                >
+                  {t.supplierDueBannerTitle(
+                    privacyMode ? t.maskedAmount : formatSomoni(supplierStats.dueSum, language),
+                    supplierStats.dueCount,
+                  )}
+                </p>
+                <p className="mt-0.5 text-xs font-medium text-[var(--text-muted)]">
+                  {isDueFilterActive ? t.supplierDueFilterActive : t.supplierDueBannerHint}
+                </p>
+              </div>
+              {isDueFilterActive ? (
+                <X className="h-4.5 w-4.5 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+              ) : (
+                <ChevronRight
+                  className="h-4.5 w-4.5 shrink-0 text-[var(--warning-ink)]"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+          )}
+
+          {displayedSuppliers.length === 0 ? (
             <div className="app-card flex flex-col items-center justify-center rounded-3xl px-6 py-10 text-center">
               <div className="mb-3 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--surface-subtle)] text-[var(--text-muted)]">
                 <Truck className="h-7 w-7" aria-hidden="true" />
@@ -360,8 +438,9 @@ export function ProcurementPage({
             </div>
           ) : (
             <div className="flex flex-col gap-2.5">
-              {suppliers.map((sup) => {
+              {displayedSuppliers.map((sup) => {
                 const hasDebt = sup.balance > 0;
+                const dueStatus = getSupplierDueStatus(sup);
                 const sub = sup.phone ? formatTajikPhone(sup.phone) : sup.notes || t.noPhone;
 
                 return (
@@ -377,9 +456,11 @@ export function ProcurementPage({
                     <div
                       aria-hidden="true"
                       className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
-                        hasDebt
-                          ? 'bg-[var(--warning-soft)] text-[var(--warning-ink)]'
-                          : 'bg-[var(--success-soft)] text-[var(--success-ink)]'
+                        dueStatus === 'overdue'
+                          ? 'bg-[var(--danger-soft)] text-[var(--danger-ink)]'
+                          : hasDebt
+                            ? 'bg-[var(--warning-soft)] text-[var(--warning-ink)]'
+                            : 'bg-[var(--success-soft)] text-[var(--success-ink)]'
                       }`}
                     >
                       <Truck className="h-5 w-5" />
@@ -388,8 +469,26 @@ export function ProcurementPage({
                     <div className="min-w-0 flex-1">
                       <div className="font-bold leading-snug text-[var(--text)]">{sup.name}</div>
                       <div className="mt-0.5 text-xs text-[var(--text-muted)]">{sub}</div>
-                      <div className="mt-0.5 text-[11px] text-[var(--text-muted)]/85">
-                        {formatShortDate(sup.updated_at, language)}
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-[var(--text-muted)]/85">
+                          {formatShortDate(sup.updated_at, language)}
+                        </span>
+                        {hasDebt && sup.due_date && (
+                          <span
+                            className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              dueStatus === 'overdue'
+                                ? 'bg-[var(--danger-soft)] text-[var(--danger-ink)]'
+                                : dueStatus === 'soon'
+                                  ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                                  : 'bg-[var(--surface-subtle)] text-[var(--text-muted)]'
+                            }`}
+                          >
+                            <Calendar className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                            {dueStatus === 'overdue'
+                              ? t.supplierDueOverduePrefix(formatDueDateLabel(sup.due_date, language))
+                              : t.supplierDuePayPrefix(formatDueDateLabel(sup.due_date, language))}
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -428,7 +527,7 @@ export function ProcurementPage({
             </div>
           )}
 
-          {/* Add Supplier FAB */}
+          {/* Add Supplier FAB (auto-hides on scroll down) */}
           <div
             className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
             style={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' }}
@@ -440,7 +539,13 @@ export function ProcurementPage({
                   triggerHapticImpact('medium');
                   onOpenAddSupplier();
                 }}
-                className="fab-shadow pointer-events-auto inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-bold text-[var(--accent-text)] transition-all hover:bg-[var(--accent-hover)] active:scale-95"
+                aria-hidden={!fabVisible}
+                tabIndex={fabVisible ? 0 : -1}
+                className={`fab-shadow inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-bold text-[var(--accent-text)] transition-all duration-300 ease-out hover:bg-[var(--accent-hover)] active:scale-95 ${
+                  fabVisible
+                    ? 'pointer-events-auto translate-y-0 opacity-100'
+                    : 'pointer-events-none translate-y-24 opacity-0'
+                }`}
               >
                 <Plus className="h-5 w-5" aria-hidden="true" />
                 <span>{t.addSupplierFab}</span>

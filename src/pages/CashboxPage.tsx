@@ -11,6 +11,7 @@ import {
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ShopHeader } from '../components/ShopHeader';
 import { useSecurity } from '../context/SecurityContext';
+import { useScrollDirection } from '../hooks/useScrollDirection';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact } from '../lib/telegram';
 import type { CashEntry, CashEntryType, CashPeriod, Language, Shop } from '../types';
@@ -43,6 +44,7 @@ export function CashboxPage({
 }: CashboxPageProps) {
   const t = translations[language];
   const { privacyMode, isSeller } = useSecurity();
+  const { isVisible: fabVisible } = useScrollDirection();
   const [period, setPeriod] = useState<CashPeriod>('today');
   const [entryToDelete, setEntryToDelete] = useState<CashEntry | null>(null);
 
@@ -273,7 +275,7 @@ export function CashboxPage({
         )}
       </main>
 
-      {/* Floating Voice Input Button positioned clear of BottomNav */}
+      {/* Floating Voice Input Button positioned clear of BottomNav (auto-hides on scroll down) */}
       {onOpenVoiceInput && (
         <div
           className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
@@ -287,8 +289,14 @@ export function CashboxPage({
                 onOpenVoiceInput();
               }}
               aria-label={t.voiceButtonAria}
+              aria-hidden={!fabVisible}
+              tabIndex={fabVisible ? 0 : -1}
               title={t.voiceButtonAria}
-              className="fab-shadow pointer-events-auto inline-flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--accent-text)] transition-all hover:bg-[var(--accent-hover)] active:scale-95"
+              className={`fab-shadow inline-flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--accent-text)] transition-all duration-300 ease-out hover:bg-[var(--accent-hover)] active:scale-95 ${
+                fabVisible
+                  ? 'pointer-events-auto translate-y-0 opacity-100'
+                  : 'pointer-events-none translate-y-24 opacity-0'
+              }`}
             >
               <Mic className="h-5 w-5" aria-hidden="true" />
             </button>

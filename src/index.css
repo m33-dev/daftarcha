@@ -311,7 +311,7 @@ dialog.modal-sheet[open] {
   background-color: var(--surface);
   border-top: 1px solid var(--border);
   box-shadow: 0 -10px 40px rgb(0 0 0 / 0.28);
-  overflow: auto;
+  overflow: hidden;
   animation: sheet-slide-up 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
