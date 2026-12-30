@@ -286,6 +286,15 @@ export interface TranslationDict {
   chartBestDaysSubtitle: string;
   chartBestDayBadge: (day: string) => string;
 
+  // v9 Performance, Motion, Haptics & Swipe Actions
+  settingsAnimationsLabel: string;
+  settingsAnimationsHint: string;
+  settingsHapticsLabel: string;
+  settingsHapticsHint: string;
+  swipeEditShort: string;
+  swipeDeleteShort: string;
+  swipeLeftHint: string;
+
   // Settings
   settingsTitle: string;
   settingsAppearanceSection: string;
@@ -892,6 +901,15 @@ export const translations: Record<Language, TranslationDict> = {
     chartBestDaysSubtitle: 'Даромади миёна дар 30 рӯзи охир',
     chartBestDayBadge: (day) => `Қавитарин: ${day}`,
 
+    // v9 Performance, Motion, Haptics & Swipe Actions
+    settingsAnimationsLabel: 'Аниматсия ва эффектҳо',
+    settingsAnimationsHint: 'Барои суръатнокӣ дар телефонҳои суст хомӯш кунед',
+    settingsHapticsLabel: 'Ларзиши тугмаҳо',
+    settingsHapticsHint: 'Эҳсоси ларзиш ҳангоми пахш ва свайп',
+    swipeEditShort: 'Тағйир',
+    swipeDeleteShort: 'Нест',
+    swipeLeftHint: 'Ба чап кашед — Тағйир / Нест',
+
     // Settings
     settingsTitle: 'Танзимот',
     settingsAppearanceSection: 'Намуди зоҳирӣ',
@@ -1495,6 +1513,15 @@ export const translations: Record<Language, TranslationDict> = {
     chartBestDaysTitle: 'Лучшие дни недели',
     chartBestDaysSubtitle: 'Средняя выручка за 30 дней',
     chartBestDayBadge: (day) => `Лидер: ${day}`,
+
+    // v9 Performance, Motion, Haptics & Swipe Actions
+    settingsAnimationsLabel: 'Плавные анимации и эффекты',
+    settingsAnimationsHint: 'Отключите для ускорения на слабых телефонах',
+    settingsHapticsLabel: 'Вибрация при нажатиях',
+    settingsHapticsHint: 'Лёгкий отклик кнопок и свайпов',
+    swipeEditShort: 'Изм.',
+    swipeDeleteShort: 'Удал.',
+    swipeLeftHint: 'Свайп влево — Изм. / Удал.',
 
     // Settings
     settingsTitle: 'Настройки',

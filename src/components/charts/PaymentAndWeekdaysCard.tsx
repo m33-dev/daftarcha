@@ -130,7 +130,7 @@ export function PaymentAndWeekdaysCard({
               >
                 <div className="flex h-20 w-full items-end justify-center">
                   <div
-                    className={`w-full max-w-[26px] rounded-t-lg transition-all duration-200 ${
+                    className={`chart-bar-html-enter w-full max-w-[26px] rounded-t-lg transition-colors duration-200 ${
                       isBest
                         ? 'bg-[var(--color-accent)] shadow-sm'
                         : isSelected

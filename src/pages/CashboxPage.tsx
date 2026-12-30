@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   Banknote,
   ChevronDown,
+  Loader2,
   Mic,
   QrCode,
   Search,
@@ -12,9 +13,12 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { AnimatedAmount } from '../components/AnimatedAmount';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { FloatingOrbs } from '../components/FloatingOrbs';
 import { KpiCarousel } from '../components/KpiCarousel';
 import { ShopHeader } from '../components/ShopHeader';
+import { ListRowsSkeleton } from '../components/Skeletons';
 import { SwipeableRow } from '../components/SwipeableRow';
 import { useSecurity } from '../context/SecurityContext';
 import { CASH_PAGE_SIZE, type CashFeedMeta } from '../hooks/useDaftarcha';
@@ -129,19 +133,23 @@ export function CashboxPage({
       {
         id: 'cash-profit',
         content: (
-          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-emerald-600 via-green-700 to-emerald-950 p-5 text-white shadow-lg">
-            <div>
+          <div className="relative flex min-h-[156px] flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-600 via-green-700 to-emerald-950 p-5 text-white shadow-lg">
+            <FloatingOrbs />
+            <div className="relative z-10">
               <p className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-100">
                 <TrendingUp className="h-4 w-4" aria-hidden="true" />
                 {t.kpiCashProfitTitle}
               </p>
-              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-                {hideSummaryAmounts
-                  ? t.maskedAmount
-                  : formatSomoni(summary.profit, language, summary.profit !== 0)}
+              <p className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
+                <AnimatedAmount
+                  value={summary.profit}
+                  language={language}
+                  showSign={summary.profit !== 0}
+                  masked={hideSummaryAmounts}
+                />
               </p>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white tabular-nums">
                 {t.cashIncomeLabel}:{' '}
                 {hideSummaryAmounts ? t.maskedAmount : `+${formatSomoni(summary.income, language)}`}
@@ -159,8 +167,9 @@ export function CashboxPage({
       {
         id: 'cash-vs-qr',
         content: (
-          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-sky-600 via-blue-700 to-indigo-950 p-5 text-white shadow-lg">
-            <div>
+          <div className="relative flex min-h-[156px] flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-sky-600 via-blue-700 to-indigo-950 p-5 text-white shadow-lg">
+            <FloatingOrbs />
+            <div className="relative z-10">
               <p className="inline-flex items-center gap-1.5 text-sm font-medium text-sky-100">
                 <QrCode className="h-4 w-4" aria-hidden="true" />
                 {t.kpiCashVsQrTitle}
@@ -172,9 +181,11 @@ export function CashboxPage({
                     {t.cashMethodCash} · {hideSummaryAmounts ? '••%' : `${cashPct}%`}
                   </span>
                   <p className="mt-0.5 text-lg font-extrabold">
-                    {hideSummaryAmounts
-                      ? t.maskedAmount
-                      : formatSomoni(summary.cashIncome, language)}
+                    <AnimatedAmount
+                      value={summary.cashIncome}
+                      language={language}
+                      masked={hideSummaryAmounts}
+                    />
                   </p>
                 </div>
                 <div>
@@ -183,14 +194,16 @@ export function CashboxPage({
                     {t.cashMethodQr} · {hideSummaryAmounts ? '••%' : `${qrPct}%`}
                   </span>
                   <p className="mt-0.5 text-lg font-extrabold">
-                    {hideSummaryAmounts
-                      ? t.maskedAmount
-                      : formatSomoni(summary.qrIncome, language)}
+                    <AnimatedAmount
+                      value={summary.qrIncome}
+                      language={language}
+                      masked={hideSummaryAmounts}
+                    />
                   </p>
                 </div>
               </div>
             </div>
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-black/25">
+            <div className="relative z-10 mt-3 h-2 w-full overflow-hidden rounded-full bg-black/25">
               <div
                 className="h-full rounded-full bg-emerald-300 transition-all duration-300"
                 style={{ width: `${hideSummaryAmounts ? 50 : cashPct}%` }}
@@ -202,19 +215,22 @@ export function CashboxPage({
       {
         id: 'day-pace',
         content: (
-          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-violet-600 via-purple-700 to-indigo-950 p-5 text-white shadow-lg">
-            <div>
+          <div className="relative flex min-h-[156px] flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-violet-600 via-purple-700 to-indigo-950 p-5 text-white shadow-lg">
+            <FloatingOrbs />
+            <div className="relative z-10">
               <p className="inline-flex items-center gap-1.5 text-sm font-medium text-violet-100">
                 <Activity className="h-4 w-4" aria-hidden="true" />
                 {t.kpiDayPaceTitle}
               </p>
-              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-                {hideSummaryAmounts
-                  ? t.maskedAmount
-                  : formatSomoni(dayPace.todayIncome, language)}
+              <p className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
+                <AnimatedAmount
+                  value={dayPace.todayIncome}
+                  language={language}
+                  masked={hideSummaryAmounts}
+                />
               </p>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white tabular-nums">
                 {t.kpiTodayOpsCount(dayPace.todayOpsCount)}
               </span>
@@ -314,7 +330,7 @@ export function CashboxPage({
           <div>
             <h2 className="text-sm font-bold text-[var(--text)]">{t.cashEntriesTitle}</h2>
             {cashFeed.length > 0 && (
-              <p className="text-[11px] text-[var(--text-muted)]">{t.swipeHint}</p>
+              <p className="text-[11px] text-[var(--text-muted)]">{t.swipeLeftHint}</p>
             )}
           </div>
           <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
@@ -352,7 +368,9 @@ export function CashboxPage({
           </div>
         )}
 
-        {cashFeed.length === 0 ? (
+        {cashFeedMeta.isLoading && cashFeed.length === 0 ? (
+          <ListRowsSkeleton count={4} />
+        ) : cashFeed.length === 0 ? (
           <div className="app-card flex flex-col items-center justify-center rounded-3xl px-6 py-10 text-center">
             <div className="mb-3 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--surface-subtle)] text-[var(--text-muted)]">
               <Wallet className="h-7 w-7" aria-hidden="true" />
@@ -386,8 +404,8 @@ export function CashboxPage({
                         <SwipeableRow
                           canEdit={canModify}
                           canDelete={canModify}
-                          editLabel={t.swipeEditLabel}
-                          deleteLabel={t.swipeDeleteLabel}
+                          editLabel={t.swipeEditShort}
+                          deleteLabel={t.swipeDeleteShort}
                           onEdit={() => onEditEntry(entry)}
                           onDelete={() => setEntryToDelete(entry)}
                           onLockedAction={() => {
@@ -475,7 +493,11 @@ export function CashboxPage({
                 }}
                 className="mt-1 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-bold text-[var(--color-accent)] shadow-sm transition-all hover:bg-[var(--surface-subtle)] active:scale-[0.98] disabled:opacity-60"
               >
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                {cashFeedMeta.isLoadingMore ? (
+                  <Loader2 className="h-4 w-4 animate-spin keep-motion" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                )}
                 <span>
                   {cashFeedMeta.isLoadingMore
                     ? t.loading

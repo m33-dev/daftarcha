@@ -15,6 +15,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { AnimatedAmount } from '../components/AnimatedAmount';
+import { FloatingOrbs } from '../components/FloatingOrbs';
 import { KpiCarousel } from '../components/KpiCarousel';
 import { ShopHeader } from '../components/ShopHeader';
 import { useSecurity } from '../context/SecurityContext';
@@ -143,14 +145,19 @@ export function DashboardPage({
       {
         id: 'total-debt',
         content: (
-          <div className="hero-kpi flex min-h-[156px] flex-col justify-between rounded-3xl p-5">
-            <div>
+          <div className="hero-kpi relative flex min-h-[156px] flex-col justify-between overflow-hidden rounded-3xl p-5">
+            <FloatingOrbs />
+            <div className="relative z-10">
               <p className="text-sm font-medium text-white/85">{t.kpiTotalDebtLabel}</p>
-              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-                {hideSummaryAmounts ? t.maskedAmount : formatSomoni(stats.totalDebt, language)}
+              <p className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
+                <AnimatedAmount
+                  value={stats.totalDebt}
+                  language={language}
+                  masked={hideSummaryAmounts}
+                />
               </p>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white">
                 <Users className="h-3.5 w-3.5" aria-hidden="true" />
                 {t.kpiActiveDebtors(stats.activeDebtors)}
@@ -165,17 +172,22 @@ export function DashboardPage({
       {
         id: 'overdue-risk',
         content: (
-          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-rose-600 via-red-700 to-rose-950 p-5 text-white shadow-lg">
-            <div>
+          <div className="relative flex min-h-[156px] flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-rose-600 via-red-700 to-rose-950 p-5 text-white shadow-lg">
+            <FloatingOrbs />
+            <div className="relative z-10">
               <p className="inline-flex items-center gap-1.5 text-sm font-medium text-rose-100">
                 <Flame className="h-4 w-4" aria-hidden="true" />
                 {t.kpiRiskTitle}
               </p>
-              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-                {hideSummaryAmounts ? t.maskedAmount : formatSomoni(stats.overdueSum, language)}
+              <p className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
+                <AnimatedAmount
+                  value={stats.overdueSum}
+                  language={language}
+                  masked={hideSummaryAmounts}
+                />
               </p>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white">
                 {t.kpiOverdueCount(stats.overdueCount)}
               </span>
@@ -193,24 +205,27 @@ export function DashboardPage({
       {
         id: 'debt-30d',
         content: (
-          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-emerald-600 via-teal-700 to-emerald-950 p-5 text-white shadow-lg">
-            <div>
+          <div className="relative flex min-h-[156px] flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-600 via-teal-700 to-emerald-950 p-5 text-white shadow-lg">
+            <FloatingOrbs />
+            <div className="relative z-10">
               <p className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-100">
                 <RefreshCw className="h-4 w-4" aria-hidden="true" />
                 {t.kpiDebtFlow30Title}
               </p>
               <div className="mt-1.5 flex items-baseline gap-2.5">
-                <p className="text-3xl font-extrabold tracking-tight tabular-nums">
-                  {hideSummaryAmounts
-                    ? t.maskedAmount
-                    : formatSomoni(debt30d.returned, language)}
+                <p className="text-3xl font-extrabold tracking-tight">
+                  <AnimatedAmount
+                    value={debt30d.returned}
+                    language={language}
+                    masked={hideSummaryAmounts}
+                  />
                 </p>
                 <span className="text-xs font-semibold text-emerald-100/90">
                   {t.kpiReturnedLabel}
                 </span>
               </div>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white tabular-nums">
                 {t.kpiIssuedLabel}:{' '}
                 {hideSummaryAmounts ? t.maskedAmount : formatSomoni(debt30d.issued, language)}

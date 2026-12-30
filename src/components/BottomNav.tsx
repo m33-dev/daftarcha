@@ -290,7 +290,7 @@ export function BottomNav({ activeTab, language, onSelectTab }: BottomNavProps) 
       }}
     >
       <div
-        className={`pointer-events-auto mx-auto max-w-md rounded-full border border-black/10 bg-white/75 p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300 ease-out dark:border-white/15 dark:bg-zinc-900/70 dark:shadow-[0_8px_32px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] ${
+        className={`glass-surface pointer-events-auto mx-auto max-w-md rounded-full border border-black/10 bg-white/75 p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300 ease-out dark:border-white/15 dark:bg-zinc-900/70 dark:shadow-[0_8px_32px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] ${
           compactDock ? 'translate-y-1.5 scale-[0.97] opacity-90' : 'translate-y-0 scale-100 opacity-100'
         }`}
       >

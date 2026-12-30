@@ -12,6 +12,8 @@ import {
   Truck,
   Users,
 } from 'lucide-react';
+import { AnimatedAmount } from '../components/AnimatedAmount';
+import { FloatingOrbs } from '../components/FloatingOrbs';
 import { KpiCarousel } from '../components/KpiCarousel';
 import { ShopHeader } from '../components/ShopHeader';
 import { CashFlowChart } from '../components/charts/CashFlowChart';
@@ -136,22 +138,26 @@ export function ReportsPage({
       {
         id: 'business-health',
         content: (
-          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-amber-600 via-yellow-700 to-zinc-900 p-5 text-white shadow-lg">
-            <div>
+          <div className="relative flex min-h-[156px] flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-amber-600 via-yellow-700 to-zinc-900 p-5 text-white shadow-lg">
+            <FloatingOrbs />
+            <div className="relative z-10">
               <p className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-100">
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                 {t.kpiBusinessHealthTitle}
               </p>
-              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-                {privacyMode
-                  ? t.maskedAmount
-                  : formatSomoni(businessMetrics.businessHealth, language, true)}
+              <p className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
+                <AnimatedAmount
+                  value={businessMetrics.businessHealth}
+                  language={language}
+                  showSign
+                  masked={privacyMode}
+                />
               </p>
               <p className="mt-1 text-[11px] font-medium text-amber-100/85">
                 {t.kpiBusinessHealthFormula}
               </p>
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
+            <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center rounded-full bg-white/18 px-3 py-1 text-xs font-semibold text-white tabular-nums">
                 +{privacyMode ? t.maskedAmount : formatSomoni(businessMetrics.customersOweUs, language)}
               </span>
@@ -165,8 +171,9 @@ export function ReportsPage({
       {
         id: 'period-compare',
         content: (
-          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-indigo-600 via-indigo-700 to-slate-950 p-5 text-white shadow-lg">
-            <div>
+          <div className="relative flex min-h-[156px] flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-600 via-indigo-700 to-slate-950 p-5 text-white shadow-lg">
+            <FloatingOrbs />
+            <div className="relative z-10">
               <p className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-100">
                 <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
                 {t.kpiPeriodCompareTitle}
@@ -194,7 +201,7 @@ export function ReportsPage({
                 </div>
               </div>
             </div>
-            <p className="mt-3 text-[11px] font-medium text-indigo-100/80">
+            <p className="relative z-10 mt-3 text-[11px] font-medium text-indigo-100/80">
               {t.kpiVsPrevPeriod}
             </p>
           </div>
@@ -329,13 +336,16 @@ export function ReportsPage({
                 <span>{t.reportsNetProfit}</span>
               </div>
               <p
-                className={`mt-1.5 text-xl font-extrabold tabular-nums ${
+                className={`mt-1.5 text-xl font-extrabold ${
                   cashSummary.profit >= 0 ? 'text-[var(--success-ink)]' : 'text-[var(--danger-ink)]'
                 }`}
               >
-                {privacyMode
-                  ? t.maskedAmount
-                  : formatSomoni(cashSummary.profit, language, true)}
+                <AnimatedAmount
+                  value={cashSummary.profit}
+                  language={language}
+                  showSign
+                  masked={privacyMode}
+                />
               </p>
               <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
                 {privacyMode
@@ -350,10 +360,12 @@ export function ReportsPage({
                 <Users className="h-3.5 w-3.5 text-[var(--color-accent)]" aria-hidden="true" />
                 <span>{t.reportsCustomersOweUs}</span>
               </div>
-              <p className="mt-1.5 text-xl font-extrabold text-[var(--color-accent)] tabular-nums">
-                {privacyMode
-                  ? t.maskedAmount
-                  : formatSomoni(businessMetrics.customersOweUs, language)}
+              <p className="mt-1.5 text-xl font-extrabold text-[var(--color-accent)]">
+                <AnimatedAmount
+                  value={businessMetrics.customersOweUs}
+                  language={language}
+                  masked={privacyMode}
+                />
               </p>
               <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
                 {t.kpiActiveDebtors(customers.filter((c) => c.balance > 0).length)}
@@ -366,10 +378,12 @@ export function ReportsPage({
                 <Truck className="h-3.5 w-3.5 text-[var(--danger-ink)]" aria-hidden="true" />
                 <span>{t.reportsWeOweSuppliers}</span>
               </div>
-              <p className="mt-1.5 text-xl font-extrabold text-[var(--danger-ink)] tabular-nums">
-                {privacyMode
-                  ? t.maskedAmount
-                  : formatSomoni(businessMetrics.weOweSuppliers, language)}
+              <p className="mt-1.5 text-xl font-extrabold text-[var(--danger-ink)]">
+                <AnimatedAmount
+                  value={businessMetrics.weOweSuppliers}
+                  language={language}
+                  masked={privacyMode}
+                />
               </p>
               <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
                 {t.suppliersWithDebtCount(suppliers.filter((s) => s.balance > 0).length)}
@@ -383,15 +397,18 @@ export function ReportsPage({
                 <span>{t.reportsNetDebtPosition}</span>
               </div>
               <p
-                className={`mt-1.5 text-xl font-extrabold tabular-nums ${
+                className={`mt-1.5 text-xl font-extrabold ${
                   businessMetrics.netDebtPosition >= 0
                     ? 'text-[var(--success-ink)]'
                     : 'text-[var(--danger-ink)]'
                 }`}
               >
-                {privacyMode
-                  ? t.maskedAmount
-                  : formatSomoni(businessMetrics.netDebtPosition, language, true)}
+                <AnimatedAmount
+                  value={businessMetrics.netDebtPosition}
+                  language={language}
+                  showSign
+                  masked={privacyMode}
+                />
               </p>
               <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                 {t.navDebts} − {t.procurementTabSuppliers}

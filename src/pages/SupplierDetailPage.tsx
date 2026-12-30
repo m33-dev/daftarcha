@@ -5,6 +5,7 @@ import {
   Calendar,
   CheckCircle2,
   ChevronDown,
+  Loader2,
   Lock,
   PackagePlus,
   Pencil,
@@ -13,6 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { AnimatedAmount } from '../components/AnimatedAmount';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FifoStatusBadge } from '../components/FifoStatusBadge';
 import { SwipeableRow } from '../components/SwipeableRow';
@@ -223,13 +225,15 @@ export function SupplierDetailPage({
           {t.supplierCurrentDebt}
         </p>
         <p
-          className={`mt-1 text-5xl font-extrabold tracking-tight tabular-nums ${
+          className={`mt-1 text-5xl font-extrabold tracking-tight ${
             hasDebt ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
           }`}
         >
-          {hideSupplierAmounts
-            ? t.maskedAmount
-            : formatSomoni(Math.abs(supplier.balance), language)}
+          <AnimatedAmount
+            value={Math.abs(supplier.balance)}
+            language={language}
+            masked={hideSupplierAmounts}
+          />
         </p>
         <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
           {!hasDebt && (
@@ -293,7 +297,7 @@ export function SupplierDetailPage({
           <div>
             <h2 className="text-sm font-bold text-[var(--text)]">{t.historyTitle}</h2>
             {transactions.length > 0 && (
-              <p className="text-[11px] text-[var(--text-muted)]">{t.swipeHint}</p>
+              <p className="text-[11px] text-[var(--text-muted)]">{t.swipeLeftHint}</p>
             )}
           </div>
           <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
@@ -353,8 +357,8 @@ export function SupplierDetailPage({
                     <SwipeableRow
                       canEdit={canModify}
                       canDelete={canModify}
-                      editLabel={t.swipeEditLabel}
-                      deleteLabel={t.swipeDeleteLabel}
+                      editLabel={t.swipeEditShort}
+                      deleteLabel={t.swipeDeleteShort}
                       onEdit={() => onEditTransaction(tx)}
                       onDelete={() => setTxToDelete(tx)}
                       onLockedAction={() => {
@@ -427,7 +431,11 @@ export function SupplierDetailPage({
                 }}
                 className="mt-1 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-bold text-[var(--color-accent)] shadow-sm transition-all hover:bg-[var(--surface-subtle)] active:scale-[0.98] disabled:opacity-60"
               >
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                {txMeta.isLoadingMore ? (
+                  <Loader2 className="h-4 w-4 animate-spin keep-motion" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                )}
                 <span>
                   {txMeta.isLoadingMore
                     ? t.loading

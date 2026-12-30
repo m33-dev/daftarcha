@@ -99,7 +99,7 @@ export function ExpenseDonutChart({
                     strokeLinecap="butt"
                     opacity={dimmed ? 0.32 : 1}
                     onClick={() => handleSelect(arc.category)}
-                    className="cursor-pointer transition-all duration-200"
+                    className="cursor-pointer transition-[stroke-dashoffset,stroke-width,opacity] duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
                   />
                 );
               })}

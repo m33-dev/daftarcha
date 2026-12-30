@@ -1,6 +1,14 @@
-import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import { Lock, Pencil, Trash2 } from 'lucide-react';
-import { triggerHapticImpact } from '../lib/telegram';
+import { haptics } from '../utils/haptics';
 
 interface SwipeableRowProps {
   children: ReactNode;
@@ -15,23 +23,36 @@ interface SwipeableRowProps {
   className?: string;
 }
 
-const SWIPE_THRESHOLD = 56;
+const ACTION_TRAY_WIDTH = 144; // 72px Edit + 72px Delete
+const OPEN_THRESHOLD_PX = 52;
 const LEFT_EDGE_GUARD_PX = 24;
-const MAX_TRAVEL_PX = 104;
+const MAX_OVERDRAG_PX = 24;
 
-function dampDrag(dx: number): number {
-  const abs = Math.abs(dx);
-  const sign = dx < 0 ? -1 : 1;
-  if (abs <= 76) return dx;
-  const extra = abs - 76;
-  return sign * Math.min(MAX_TRAVEL_PX, 76 + extra * 0.35);
+// Lightweight single-open-row bus so only one SwipeableRow is open across the viewport
+let activeOpenRowId: string | null = null;
+const openRowListeners = new Set<(id: string | null) => void>();
+
+function broadcastOpenRow(id: string | null): void {
+  if (activeOpenRowId === id) return;
+  activeOpenRowId = id;
+  for (const listener of openRowListeners) {
+    listener(id);
+  }
+}
+
+function clampLeftSwipe(x: number): number {
+  if (x > 0) return 0; // Right swipe completely disabled
+  if (x >= -ACTION_TRAY_WIDTH) return x;
+  const extra = Math.abs(x) - ACTION_TRAY_WIDTH;
+  return -(ACTION_TRAY_WIDTH + Math.min(MAX_OVERDRAG_PX, extra * 0.3));
 }
 
 /**
- * Native Pointer-Events iOS-style swipeable list row:
- * - Swipe right (> 56px) -> Edit
- * - Swipe left (< -56px) -> Delete
- * - Protects left 24px viewport edge (iOS/Telegram Back gesture) and locks vertical scrolling cleanly.
+ * Classic iOS left-swipe row:
+ * - Left swipe only (`deltaX < 0`); right swipe is disabled.
+ * - Snaps open at `-144px` to reveal side-by-side Edit (blue) and Delete (red) buttons.
+ * - Never triggers edit/delete automatically on swipe; requires an explicit button tap.
+ * - Only one row can be open at a time; tapping outside, tapping the row, or scrolling closes it.
  */
 export function SwipeableRow({
   children,
@@ -45,44 +66,100 @@ export function SwipeableRow({
   disabled = false,
   className = '',
 }: SwipeableRowProps) {
+  const rowId = useId();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
   const [offsetX, setOffsetX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
 
   const startXRef = useRef(0);
   const startYRef = useRef(0);
+  const baseOffsetRef = useRef(0);
+  const currentXRef = useRef(0);
   const pointerIdRef = useRef<number | null>(null);
   const axisRef = useRef<'none' | 'horizontal' | 'vertical'>('none');
-  const currentDxRef = useRef(0);
-  const crossedThresholdRef = useRef<'none' | 'edit' | 'delete'>('none');
   const suppressClickUntilRef = useRef(0);
 
-  const hasRightAction = Boolean(onEdit || onLockedAction);
-  const hasLeftAction = Boolean(onDelete || onLockedAction);
-
-  const resetSwipe = useCallback(() => {
-    pointerIdRef.current = null;
-    axisRef.current = 'none';
-    currentDxRef.current = 0;
-    crossedThresholdRef.current = 'none';
+  const closeRow = useCallback(() => {
+    setIsOpen(false);
     setIsDragging(false);
     setOffsetX(0);
-  }, []);
+    currentXRef.current = 0;
+    if (activeOpenRowId === rowId) {
+      broadcastOpenRow(null);
+    }
+  }, [rowId]);
+
+  const openRow = useCallback(() => {
+    const wasOpen = activeOpenRowId === rowId;
+    setIsOpen(true);
+    setIsDragging(false);
+    setOffsetX(-ACTION_TRAY_WIDTH);
+    currentXRef.current = -ACTION_TRAY_WIDTH;
+    broadcastOpenRow(rowId);
+    if (!wasOpen) {
+      haptics.light();
+    }
+  }, [rowId]);
+
+  // Close when another SwipeableRow opens
+  useEffect(() => {
+    const listener = (openId: string | null) => {
+      if (openId !== rowId) {
+        setIsOpen(false);
+        setOffsetX(0);
+        currentXRef.current = 0;
+      }
+    };
+    openRowListeners.add(listener);
+    return () => {
+      openRowListeners.delete(listener);
+      if (activeOpenRowId === rowId) {
+        activeOpenRowId = null;
+      }
+    };
+  }, [rowId]);
+
+  // Close automatically on vertical scroll or pointerdown outside this row while open
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleScroll = () => {
+      closeRow();
+    };
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        closeRow();
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true, capture: true });
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => {
+      window.removeEventListener('scroll', handleScroll, true);
+      document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+    };
+  }, [isOpen, closeRow]);
+
+  const hasAnyAction = Boolean(onEdit || onDelete || onLockedAction);
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (disabled) return;
+    if (disabled || !hasAnyAction) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    // Protect iOS/Telegram edge-swipe Back gesture
     if (e.clientX < LEFT_EDGE_GUARD_PX) return;
-    // Do not hijack gestures initiated directly on interactive inner buttons/inputs
+
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, a, input, select, textarea')) return;
+    // Allow action tray buttons and inner inputs/links to handle their own clicks
+    if (target?.closest('[data-swipe-action="true"], a, input, select, textarea')) return;
+    if (!isOpen && target?.closest('button')) return;
 
     pointerIdRef.current = e.pointerId;
     startXRef.current = e.clientX;
     startYRef.current = e.clientY;
+    baseOffsetRef.current = isOpen ? -ACTION_TRAY_WIDTH : 0;
+    currentXRef.current = baseOffsetRef.current;
     axisRef.current = 'none';
-    currentDxRef.current = 0;
-    crossedThresholdRef.current = 'none';
   };
 
   const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -95,6 +172,12 @@ export function SwipeableRow({
       if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
       if (Math.abs(rawDy) > Math.abs(rawDx) * 1.1) {
         axisRef.current = 'vertical';
+        if (isOpen) closeRow();
+        return;
+      }
+      // If closed and user tries to swipe right, ignore completely
+      if (!isOpen && rawDx > 0) {
+        axisRef.current = 'vertical';
         return;
       }
       axisRef.current = 'horizontal';
@@ -102,36 +185,22 @@ export function SwipeableRow({
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
-        // ignore if pointer already released
+        // ignore
       }
     }
 
     if (axisRef.current !== 'horizontal') return;
 
-    // Restrict direction if no handler exists on that side
-    let allowedDx = rawDx;
-    if (allowedDx > 0 && !hasRightAction) allowedDx = 0;
-    if (allowedDx < 0 && !hasLeftAction) allowedDx = 0;
-
-    const damped = dampDrag(allowedDx);
-    currentDxRef.current = damped;
-    setOffsetX(damped);
-
-    if (damped >= SWIPE_THRESHOLD && crossedThresholdRef.current !== 'edit') {
-      crossedThresholdRef.current = 'edit';
-      triggerHapticImpact('light');
-    } else if (damped <= -SWIPE_THRESHOLD && crossedThresholdRef.current !== 'delete') {
-      crossedThresholdRef.current = 'delete';
-      triggerHapticImpact('light');
-    } else if (Math.abs(damped) < SWIPE_THRESHOLD - 8 && crossedThresholdRef.current !== 'none') {
-      crossedThresholdRef.current = 'none';
-    }
+    const nextX = clampLeftSwipe(baseOffsetRef.current + rawDx);
+    currentXRef.current = nextX;
+    setOffsetX(nextX);
   };
 
   const finishGesture = (e: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) => {
     if (pointerIdRef.current !== e.pointerId) return;
+
     const wasHorizontal = axisRef.current === 'horizontal';
-    const finalDx = currentDxRef.current;
+    const finalX = currentXRef.current;
 
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -141,35 +210,58 @@ export function SwipeableRow({
       // ignore
     }
 
-    resetSwipe();
+    pointerIdRef.current = null;
+    axisRef.current = 'none';
+    setIsDragging(false);
 
     if (wasHorizontal) {
       suppressClickUntilRef.current = Date.now() + 180;
     }
 
-    if (cancelled || !wasHorizontal) return;
+    if (cancelled || !wasHorizontal) {
+      if (isOpen) openRow();
+      else closeRow();
+      return;
+    }
 
-    if (finalDx >= SWIPE_THRESHOLD) {
-      const action = canEdit && onEdit ? onEdit : onLockedAction;
-      if (action) {
-        // Defer past the browser's pointerup -> mouseup -> click turn so native
-        // <dialog closedby="any"> does not immediately light-dismiss the opened modal.
-        window.setTimeout(() => action(), 50);
+    if (!isOpen) {
+      if (finalX <= -OPEN_THRESHOLD_PX) {
+        openRow();
+      } else {
+        closeRow();
       }
-    } else if (finalDx <= -SWIPE_THRESHOLD) {
-      const action = canDelete && onDelete ? onDelete : onLockedAction;
-      if (action) {
-        window.setTimeout(() => action(), 50);
+    } else {
+      // Already open: close if dragged right past half-way
+      if (finalX > -(ACTION_TRAY_WIDTH - 40)) {
+        closeRow();
+      } else {
+        openRow();
       }
     }
   };
 
-  const isEditReady = offsetX >= SWIPE_THRESHOLD;
-  const isDeleteReady = offsetX <= -SWIPE_THRESHOLD;
-  const progress = Math.min(1, Math.abs(offsetX) / SWIPE_THRESHOLD);
+  const handleEditClick = () => {
+    closeRow();
+    const action = canEdit && onEdit ? onEdit : onLockedAction;
+    if (action) {
+      // Defer past click turn so native <dialog closedby="any"> does not light-dismiss
+      window.setTimeout(() => action(), 50);
+    }
+  };
+
+  const handleDeleteClick = () => {
+    closeRow();
+    const action = canDelete && onDelete ? onDelete : onLockedAction;
+    if (action) {
+      window.setTimeout(() => action(), 50);
+    }
+  };
+
+  const trayVisible = isOpen || offsetX < -2;
 
   return (
     <div
+      ref={rootRef}
       className={`relative overflow-hidden select-none touch-pan-y ${className}`}
       onDragStart={(e) => e.preventDefault()}
       onPointerDown={handlePointerDown}
@@ -180,60 +272,60 @@ export function SwipeableRow({
         if (Date.now() < suppressClickUntilRef.current) {
           e.stopPropagation();
           e.preventDefault();
+          return;
+        }
+        // Tapping the foreground content of an open row closes it cleanly
+        const target = e.target as HTMLElement | null;
+        if (isOpen && !target?.closest('[data-swipe-action="true"]')) {
+          e.stopPropagation();
+          e.preventDefault();
+          closeRow();
         }
       }}
     >
-      {/* Background action tray revealed only while swiping */}
-      {offsetX !== 0 && (
+      {/* Right-side Action Buttons Tray (revealed only on left swipe) */}
+      {trayVisible && (
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex items-center justify-between"
+          className="absolute inset-y-0 right-0 z-0 flex w-[144px] items-stretch"
+          aria-hidden={!isOpen}
         >
-          {offsetX > 0 ? (
-            <div
-              className={`flex h-full w-full items-center justify-start gap-2 pl-4 text-white transition-colors duration-150 ${
-                canEdit
-                  ? isEditReady
-                    ? 'bg-sky-600'
-                    : 'bg-sky-500/85'
-                  : 'bg-zinc-500/90'
-              }`}
-              style={{ opacity: Math.max(0.35, progress) }}
-            >
-              <span
-                className={`inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/20 transition-transform duration-150 ${
-                  isEditReady ? 'scale-110' : 'scale-95'
-                }`}
-              >
-                {canEdit ? <Pencil className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-              </span>
-              <span className="text-xs font-bold tracking-wide">{editLabel}</span>
-            </div>
-          ) : (
-            <div
-              className={`flex h-full w-full items-center justify-end gap-2 pr-4 text-white transition-colors duration-150 ${
-                canDelete
-                  ? isDeleteReady
-                    ? 'bg-rose-600'
-                    : 'bg-rose-500/85'
-                  : 'bg-zinc-500/90'
-              }`}
-              style={{ opacity: Math.max(0.35, progress) }}
-            >
-              <span className="text-xs font-bold tracking-wide">{deleteLabel}</span>
-              <span
-                className={`inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/20 transition-transform duration-150 ${
-                  isDeleteReady ? 'scale-110' : 'scale-95'
-                }`}
-              >
-                {canDelete ? <Trash2 className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-              </span>
-            </div>
-          )}
+          <button
+            type="button"
+            data-swipe-action="true"
+            tabIndex={isOpen ? 0 : -1}
+            onClick={handleEditClick}
+            className={`flex w-[72px] flex-col items-center justify-center gap-1 px-1 text-white transition-colors active:opacity-85 ${
+              canEdit ? 'bg-sky-600 hover:bg-sky-700' : 'bg-zinc-500 hover:bg-zinc-600'
+            }`}
+          >
+            {canEdit ? (
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Lock className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span className="text-[11px] font-bold leading-none">{editLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            data-swipe-action="true"
+            tabIndex={isOpen ? 0 : -1}
+            onClick={handleDeleteClick}
+            className={`flex w-[72px] flex-col items-center justify-center gap-1 px-1 text-white transition-colors active:opacity-85 ${
+              canDelete ? 'bg-rose-600 hover:bg-rose-700' : 'bg-zinc-600 hover:bg-zinc-700'
+            }`}
+          >
+            {canDelete ? (
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Lock className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span className="text-[11px] font-bold leading-none">{deleteLabel}</span>
+          </button>
         </div>
       )}
 
-      {/* Sliding foreground content */}
+      {/* Sliding Foreground Content */}
       <div
         className={
           isDragging

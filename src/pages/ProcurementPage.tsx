@@ -12,6 +12,8 @@ import {
   Truck,
   X,
 } from 'lucide-react';
+import { AnimatedAmount } from '../components/AnimatedAmount';
+import { FloatingOrbs } from '../components/FloatingOrbs';
 import { KpiCarousel } from '../components/KpiCarousel';
 import { ShopHeader } from '../components/ShopHeader';
 import { useSecurity } from '../context/SecurityContext';
@@ -162,19 +164,22 @@ export function ProcurementPage({
       {
         id: 'suppliers-debt',
         content: (
-          <div className="flex min-h-[152px] flex-col justify-between rounded-3xl bg-gradient-to-br from-rose-700 via-red-800 to-rose-950 p-5 text-white shadow-lg">
-            <div>
+          <div className="relative flex min-h-[152px] flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-rose-700 via-red-800 to-rose-950 p-5 text-white shadow-lg">
+            <FloatingOrbs />
+            <div className="relative z-10">
               <p className="inline-flex items-center gap-1.5 text-sm font-medium text-rose-100">
                 <Truck className="h-4 w-4" aria-hidden="true" />
                 {t.suppliersOwedTotalLabel}
               </p>
-              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-                {hideSummaryAmounts
-                  ? t.maskedAmount
-                  : formatSomoni(supplierStats.totalOwed, language)}
+              <p className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
+                <AnimatedAmount
+                  value={supplierStats.totalOwed}
+                  language={language}
+                  masked={hideSummaryAmounts}
+                />
               </p>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white tabular-nums">
                 {t.suppliersCountLabel(supplierStats.total)}
               </span>
@@ -192,19 +197,22 @@ export function ProcurementPage({
       {
         id: 'procurement-30d',
         content: (
-          <div className="flex min-h-[152px] flex-col justify-between rounded-3xl bg-gradient-to-br from-slate-700 via-slate-800 to-zinc-950 p-5 text-white shadow-lg">
-            <div>
+          <div className="relative flex min-h-[152px] flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-slate-700 via-slate-800 to-zinc-950 p-5 text-white shadow-lg">
+            <FloatingOrbs />
+            <div className="relative z-10">
               <p className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-200">
                 <ClipboardList className="h-4 w-4" aria-hidden="true" />
                 {t.kpiProcurementMonthTitle}
               </p>
-              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-                {hideSummaryAmounts
-                  ? t.maskedAmount
-                  : formatSomoni(paidSuppliers30d, language)}
+              <p className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
+                <AnimatedAmount
+                  value={paidSuppliers30d}
+                  language={language}
+                  masked={hideSummaryAmounts}
+                />
               </p>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center rounded-full bg-white/16 px-3 py-1.5 text-xs font-medium text-slate-100">
                 {t.kpiPaidSuppliers30d}
               </span>

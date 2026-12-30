@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { ListRowsSkeleton } from '../components/Skeletons';
 import { Toast } from '../components/Toast';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
 import * as storage from '../services/storage';
@@ -144,9 +145,9 @@ export function PublicCustomerCabinet({ token, onExitToApp }: PublicCustomerCabi
 
   if (isLoading) {
     return (
-      <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 px-6 text-center">
-        <BrandLogo size={60} />
-        <p className="text-sm font-semibold text-[var(--text-muted)]">{t.publicCabinetLoading}</p>
+      <main className="mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col gap-4 px-4 py-6 safe-top">
+        <div className="h-36 w-full rounded-3xl bg-[var(--surface-subtle)] animate-pulse" />
+        <ListRowsSkeleton count={5} />
       </main>
     );
   }

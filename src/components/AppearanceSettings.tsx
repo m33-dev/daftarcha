@@ -5,6 +5,8 @@ import {
   Moon,
   Palette,
   ShoppingBag,
+  Smartphone,
+  Sparkles,
   Sun,
   Type,
   Users,
@@ -17,8 +19,8 @@ import {
   type ThemeMode,
 } from '../context/ThemeContext';
 import { formatSomoni, translations } from '../i18n/translations';
-import { triggerHapticSelection } from '../lib/telegram';
 import type { Language } from '../types';
+import { haptics } from '../utils/haptics';
 
 interface AppearanceSettingsProps {
   language: Language;
@@ -27,7 +29,19 @@ interface AppearanceSettingsProps {
 
 export function AppearanceSettings({ language, shopName }: AppearanceSettingsProps) {
   const t = translations[language];
-  const { mode, accent, fontScale, systemTheme, setMode, setAccent, setFontScale } = useTheme();
+  const {
+    mode,
+    accent,
+    fontScale,
+    animationsEnabled,
+    hapticsEnabled,
+    systemTheme,
+    setMode,
+    setAccent,
+    setFontScale,
+    setAnimationsEnabled,
+    setHapticsEnabled,
+  } = useTheme();
 
   const themeOptions: Array<{ id: ThemeMode; label: string; Icon: typeof Sun }> = [
     { id: 'light', label: t.settingsThemeLight, Icon: Sun },
@@ -157,7 +171,7 @@ export function AppearanceSettings({ language, shopName }: AppearanceSettingsPro
                 aria-checked={active}
                 onClick={() => {
                   if (!active) {
-                    triggerHapticSelection();
+                    haptics.selection();
                     setMode(id);
                   }
                 }}
@@ -204,7 +218,7 @@ export function AppearanceSettings({ language, shopName }: AppearanceSettingsPro
                 title={label}
                 onClick={() => {
                   if (!active) {
-                    triggerHapticSelection();
+                    haptics.selection();
                     setAccent(preset.id);
                   }
                 }}
@@ -228,49 +242,127 @@ export function AppearanceSettings({ language, shopName }: AppearanceSettingsPro
         </div>
       </div>
 
-      {/* 3. Font Size */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-1.5">
-          <Type className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-          <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            {t.settingsFontSizeLabel}
-          </span>
+        {/* 3. Font Size */}
+        <div className="mb-5 flex flex-col gap-2">
+          <div className="flex items-center gap-1.5">
+            <Type className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+            <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              {t.settingsFontSizeLabel}
+            </span>
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label={t.settingsFontSizeLabel}
+            className="grid grid-cols-3 gap-1 rounded-2xl bg-[var(--surface-subtle)] p-1"
+          >
+            {fontOptions.map((opt) => {
+              const active = fontScale === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    if (!active) {
+                      haptics.selection();
+                      setFontScale(opt.id);
+                    }
+                  }}
+                  className={`inline-flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1.5 transition-all active:scale-95 ${
+                    active
+                      ? 'bg-[var(--surface)] text-[var(--color-accent)] shadow-sm ring-1 ring-[var(--border)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <span className={`font-extrabold leading-none ${opt.previewClass}`}>Аа</span>
+                  <span className="text-center text-[10px] font-semibold leading-tight">
+                    {opt.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div
-          role="radiogroup"
-          aria-label={t.settingsFontSizeLabel}
-          className="grid grid-cols-3 gap-1 rounded-2xl bg-[var(--surface-subtle)] p-1"
-        >
-          {fontOptions.map((opt) => {
-            const active = fontScale === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => {
-                  if (!active) {
-                    triggerHapticSelection();
-                    setFontScale(opt.id);
-                  }
-                }}
-                className={`inline-flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1.5 transition-all active:scale-95 ${
-                  active
-                    ? 'bg-[var(--surface)] text-[var(--color-accent)] shadow-sm ring-1 ring-[var(--border)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+        {/* 4. Performance & Haptics Toggles */}
+        <div className="flex flex-col divide-y divide-[var(--border)] rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)]/55 px-3.5">
+          {/* Smooth Animations Toggle */}
+          <div className="flex items-center justify-between gap-3 py-3">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <Sparkles
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-accent)]"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[var(--text)]">{t.settingsAnimationsLabel}</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">
+                  {t.settingsAnimationsHint}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={animationsEnabled}
+              aria-label={t.settingsAnimationsLabel}
+              onClick={() => {
+                haptics.selection();
+                setAnimationsEnabled(!animationsEnabled);
+              }}
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                animationsEnabled
+                  ? 'bg-[var(--color-accent)]'
+                  : 'bg-[var(--border-strong)]'
+              }`}
+            >
+              <span
+                className={`inline-block h-5.5 w-5.5 rounded-full bg-white shadow-sm transition-transform ${
+                  animationsEnabled ? 'translate-x-[22px]' : 'translate-x-[3px]'
                 }`}
-              >
-                <span className={`font-extrabold leading-none ${opt.previewClass}`}>Аа</span>
-                <span className="text-center text-[10px] font-semibold leading-tight">
-                  {opt.label}
-                </span>
-              </button>
-            );
-          })}
+              />
+            </button>
+          </div>
+
+          {/* Haptics Toggle */}
+          <div className="flex items-center justify-between gap-3 py-3">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <Smartphone
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-accent)]"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[var(--text)]">{t.settingsHapticsLabel}</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">
+                  {t.settingsHapticsHint}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={hapticsEnabled}
+              aria-label={t.settingsHapticsLabel}
+              onClick={() => {
+                const next = !hapticsEnabled;
+                setHapticsEnabled(next);
+                if (next) haptics.selection();
+              }}
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                hapticsEnabled
+                  ? 'bg-[var(--color-accent)]'
+                  : 'bg-[var(--border-strong)]'
+              }`}
+            >
+              <span
+                className={`inline-block h-5.5 w-5.5 rounded-full bg-white shadow-sm transition-transform ${
+                  hapticsEnabled ? 'translate-x-[22px]' : 'translate-x-[3px]'
+                }`}
+              />
+            </button>
+          </div>
         </div>
-      </div>
-    </section>
-  );
-}
+      </section>
+    );
+  }

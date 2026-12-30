@@ -214,6 +214,7 @@ export function CashFlowChart({ series, language, privacyMode }: CashFlowChartPr
                       rx="4"
                       fill="var(--success)"
                       fillOpacity={selectedBucket && !isSelected ? 0.45 : 1}
+                      className="chart-bar-enter"
                     />
                   )}
 
@@ -226,6 +227,7 @@ export function CashFlowChart({ series, language, privacyMode }: CashFlowChartPr
                       rx="4"
                       fill="var(--danger)"
                       fillOpacity={selectedBucket && !isSelected ? 0.45 : 1}
+                      className="chart-bar-enter"
                     />
                   )}
 

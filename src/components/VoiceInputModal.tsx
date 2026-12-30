@@ -373,7 +373,7 @@ export function VoiceInputModal({
               }`}
             >
               {phase === 'processing' ? (
-                <Loader2 className="h-9 w-9 animate-spin" aria-hidden="true" />
+                <Loader2 className="h-9 w-9 animate-spin keep-motion" aria-hidden="true" />
               ) : phase === 'recording' ? (
                 <Square className="h-8 w-8 fill-current" aria-hidden="true" />
               ) : (

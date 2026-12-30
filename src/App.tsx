@@ -7,6 +7,7 @@ import { CashEntryModal } from './components/CashEntryModal';
 import { OfflineBanner } from './components/OfflineBanner';
 import { PinModal, type PinModalMode } from './components/PinModal';
 import { QuickQrModal } from './components/QuickQrModal';
+import { DashboardSkeleton } from './components/Skeletons';
 import { SupplierTransactionModal } from './components/SupplierTransactionModal';
 import { Toast } from './components/Toast';
 import { TransactionModal } from './components/TransactionModal';
@@ -598,12 +599,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
   };
 
   if (isLoading) {
-    return (
-      <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 px-6 text-center">
-        <BrandLogo size={64} />
-        <p className="text-sm font-semibold text-[var(--text-muted)]">{t.loading}</p>
-      </main>
-    );
+    return <DashboardSkeleton />;
   }
 
   if (!shop && error && customers.length === 0) {

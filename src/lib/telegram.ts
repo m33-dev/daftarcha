@@ -107,58 +107,22 @@ export function syncTelegramBackButton(visible: boolean, onBack: () => void): ()
   }
 }
 
+import { haptics } from '../utils/haptics';
+
 export function triggerHapticSelection(): void {
-  if (isTelegramMiniApp()) {
-    try {
-      WebApp.HapticFeedback.selectionChanged();
-      return;
-    } catch {
-      // fall through
-    }
-  }
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(6);
-    }
-  } catch {
-    // ignore
-  }
+  haptics.selection();
 }
 
 export function triggerHapticNotification(type: 'success' | 'warning' | 'error'): void {
-  if (isTelegramMiniApp()) {
-    try {
-      WebApp.HapticFeedback.notificationOccurred(type);
-      return;
-    } catch {
-      // fall through to vibration API
-    }
-  }
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(type === 'success' ? 16 : type === 'warning' ? [18, 30, 18] : [30, 20, 30]);
-    }
-  } catch {
-    // ignore
-  }
+  if (type === 'success') haptics.success();
+  else if (type === 'warning') haptics.warning();
+  else haptics.error();
 }
 
 export function triggerHapticImpact(style: 'light' | 'medium' | 'heavy' = 'light'): void {
-  if (isTelegramMiniApp()) {
-    try {
-      WebApp.HapticFeedback.impactOccurred(style);
-      return;
-    } catch {
-      // fall through
-    }
-  }
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(style === 'light' ? 8 : style === 'medium' ? 14 : 22);
-    }
-  } catch {
-    // ignore
-  }
+  if (style === 'light') haptics.light();
+  else if (style === 'medium') haptics.medium();
+  else haptics.heavy();
 }
 
 export function openExternalUrl(url: string, isTelegramLink = false): void {

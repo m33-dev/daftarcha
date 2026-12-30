@@ -12,6 +12,7 @@ import {
   subscribeTelegramThemeChange,
   syncTelegramChromeColors,
 } from '../lib/telegram';
+import { setHapticsEnabled as syncHapticsManager } from '../utils/haptics';
 
 export type ThemeMode = 'light' | 'dark' | 'auto';
 export type ResolvedTheme = 'light' | 'dark';
@@ -22,6 +23,8 @@ export interface AppearanceSettings {
   mode: ThemeMode;
   accent: AccentPreset;
   fontScale: FontScale;
+  animationsEnabled: boolean;
+  hapticsEnabled: boolean;
 }
 
 export interface AccentPresetOption {
@@ -45,11 +48,26 @@ const FONT_SIZE_MAP: Record<FontScale, string> = {
 
 const STORAGE_KEY = 'daftarcha_appearance_v1';
 
-const DEFAULT_SETTINGS: AppearanceSettings = {
-  mode: 'auto',
-  accent: 'emerald',
-  fontScale: 'normal',
-};
+function prefersReducedMotionDefault(): boolean {
+  try {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+  } catch {
+    // ignore
+  }
+  return true;
+}
+
+function getDefaultSettings(): AppearanceSettings {
+  return {
+    mode: 'auto',
+    accent: 'emerald',
+    fontScale: 'normal',
+    animationsEnabled: prefersReducedMotionDefault(),
+    hapticsEnabled: true,
+  };
+}
 
 function isValidMode(val: unknown): val is ThemeMode {
   return val === 'light' || val === 'dark' || val === 'auto';
@@ -70,19 +88,28 @@ function isValidFontScale(val: unknown): val is FontScale {
 }
 
 function readStoredSettings(): AppearanceSettings {
+  const defaults = getDefaultSettings();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
+    if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     return {
-      mode: isValidMode(parsed.mode) ? parsed.mode : DEFAULT_SETTINGS.mode,
-      accent: isValidAccent(parsed.accent) ? parsed.accent : DEFAULT_SETTINGS.accent,
+      mode: isValidMode(parsed.mode) ? parsed.mode : defaults.mode,
+      accent: isValidAccent(parsed.accent) ? parsed.accent : defaults.accent,
       fontScale: isValidFontScale(parsed.fontScale)
         ? parsed.fontScale
-        : DEFAULT_SETTINGS.fontScale,
+        : defaults.fontScale,
+      animationsEnabled:
+        typeof parsed.animationsEnabled === 'boolean'
+          ? parsed.animationsEnabled
+          : defaults.animationsEnabled,
+      hapticsEnabled:
+        typeof parsed.hapticsEnabled === 'boolean'
+          ? parsed.hapticsEnabled
+          : defaults.hapticsEnabled,
     };
   } catch {
-    return DEFAULT_SETTINGS;
+    return defaults;
   }
 }
 
@@ -101,6 +128,8 @@ interface ThemeContextValue extends AppearanceSettings {
   setMode: (mode: ThemeMode) => void;
   setAccent: (accent: AccentPreset) => void;
   setFontScale: (scale: FontScale) => void;
+  setAnimationsEnabled: (enabled: boolean) => void;
+  setHapticsEnabled: (enabled: boolean) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -134,13 +163,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Apply theme, accent, font size, color-scheme meta, and Telegram chrome colors
+  // Apply theme, accent, font size, reduce-motion class, haptics manager, color-scheme meta, and Telegram chrome colors
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', resolvedTheme === 'dark');
+    root.classList.toggle('reduce-motion', !settings.animationsEnabled);
     root.dataset.accent = settings.accent;
     delete root.dataset.navStyle;
     root.style.fontSize = FONT_SIZE_MAP[settings.fontScale];
+
+    syncHapticsManager(settings.hapticsEnabled);
 
     const csMeta = document.querySelector('meta[name="color-scheme"]');
     if (csMeta) {
@@ -168,6 +200,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setSettings((prev) => ({ ...prev, fontScale }));
   }, []);
 
+  const setAnimationsEnabled = useCallback((animationsEnabled: boolean) => {
+    setSettings((prev) => ({ ...prev, animationsEnabled }));
+  }, []);
+
+  const setHapticsEnabled = useCallback((hapticsEnabled: boolean) => {
+    syncHapticsManager(hapticsEnabled);
+    setSettings((prev) => ({ ...prev, hapticsEnabled }));
+  }, []);
+
   const value = useMemo<ThemeContextValue>(
     () => ({
       ...settings,
@@ -176,8 +217,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setMode,
       setAccent,
       setFontScale,
+      setAnimationsEnabled,
+      setHapticsEnabled,
     }),
-    [settings, resolvedTheme, systemTheme, setMode, setAccent, setFontScale],
+    [
+      settings,
+      resolvedTheme,
+      systemTheme,
+      setMode,
+      setAccent,
+      setFontScale,
+      setAnimationsEnabled,
+      setHapticsEnabled,
+    ],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

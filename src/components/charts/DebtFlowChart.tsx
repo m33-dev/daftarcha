@@ -152,6 +152,7 @@ export function DebtFlowChart({ series, language, privacyMode }: DebtFlowChartPr
                     rx="4"
                     fill="#f97316"
                     fillOpacity={selectedBucket && !isSelected ? 0.45 : 1}
+                    className="chart-bar-enter"
                   />
                   <rect
                     x={startX + barW + gap}
@@ -161,6 +162,7 @@ export function DebtFlowChart({ series, language, privacyMode }: DebtFlowChartPr
                     rx="4"
                     fill="#10b981"
                     fillOpacity={selectedBucket && !isSelected ? 0.45 : 1}
+                    className="chart-bar-enter"
                   />
                   <text
                     x={centerX}
