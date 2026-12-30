@@ -99,6 +99,7 @@ export function useDaftarcha() {
 
   const [shop, setShop] = useState<Shop | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [allTransactions, setAllTransactions] = useState<Transaction[]>([]);
   const [transactionsByCustomer, setTransactionsByCustomer] = useState<
     Record<string, Transaction[]>
   >({});
@@ -114,6 +115,9 @@ export function useDaftarcha() {
     period: 'today',
   });
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [allSupplierTransactions, setAllSupplierTransactions] = useState<SupplierTransaction[]>(
+    [],
+  );
   const [transactionsBySupplier, setTransactionsBySupplier] = useState<
     Record<string, SupplierTransaction[]>
   >({});
@@ -180,19 +184,23 @@ export function useDaftarcha() {
   }, [language]);
 
   const loadShopCollections = useCallback(async (shopId: string) => {
-    const [custList, cashList, supList, shopItems, firstCashPage] = await Promise.all([
-      storage.getCustomers(shopId),
-      storage.getCashEntries(shopId),
-      storage.getSuppliers(shopId),
-      storage.getShoppingList(shopId),
-      storage.getCashEntriesPage(shopId, {
-        limit: CASH_PAGE_SIZE,
-        offset: 0,
-        period: cashFeedQueryRef.current.period,
-        search: cashFeedQueryRef.current.search,
-      }),
-    ]);
+    const [custList, cashList, supList, shopItems, firstCashPage, allTx, allSupTx] =
+      await Promise.all([
+        storage.getCustomers(shopId),
+        storage.getCashEntries(shopId),
+        storage.getSuppliers(shopId),
+        storage.getShoppingList(shopId),
+        storage.getCashEntriesPage(shopId, {
+          limit: CASH_PAGE_SIZE,
+          offset: 0,
+          period: cashFeedQueryRef.current.period,
+          search: cashFeedQueryRef.current.search,
+        }),
+        storage.getAllTransactions(shopId),
+        storage.getAllSupplierTransactions(shopId),
+      ]);
     setCustomers(sortByUpdatedDesc(custList));
+    setAllTransactions(sortByCreatedDesc(allTx));
     setCashEntries(sortByCreatedDesc(cashList));
     setCashFeed(firstCashPage.items);
     setCashFeedMeta({
@@ -204,6 +212,7 @@ export function useDaftarcha() {
       search: cashFeedQueryRef.current.search,
     });
     setSuppliers(sortByUpdatedDesc(supList));
+    setAllSupplierTransactions(sortByCreatedDesc(allSupTx));
     setShoppingList(sortShoppingItems(shopItems));
   }, []);
 
@@ -221,9 +230,11 @@ export function useDaftarcha() {
       } else {
         setShop(null);
         setCustomers([]);
+        setAllTransactions([]);
         setCashEntries([]);
         setCashFeed([]);
         setSuppliers([]);
+        setAllSupplierTransactions([]);
         setShoppingList([]);
       }
     } catch (err) {
@@ -674,6 +685,7 @@ export function useDaftarcha() {
           );
         }
 
+        setAllTransactions((prev) => sortByCreatedDesc([transaction, ...prev]));
         setTransactionsByCustomer((prev) => ({
           ...prev,
           [customerId]: sortByCreatedDesc([transaction, ...(prev[customerId] ?? [])]),
@@ -726,6 +738,9 @@ export function useDaftarcha() {
         setCustomers((prev) =>
           sortByUpdatedDesc(prev.map((c) => (c.id === customerId ? customer : c))),
         );
+        setAllTransactions((prev) =>
+          sortByCreatedDesc(prev.map((tx) => (tx.id === transactionId ? transaction : tx))),
+        );
         setTransactionsByCustomer((prev) => ({
           ...prev,
           [customerId]: sortByCreatedDesc(
@@ -760,6 +775,7 @@ export function useDaftarcha() {
         setCustomers((prev) =>
           sortByUpdatedDesc(prev.map((c) => (c.id === customerId ? updatedCustomer : c))),
         );
+        setAllTransactions((prev) => prev.filter((tx) => tx.id !== transactionId));
         setTransactionsByCustomer((prev) => ({
           ...prev,
           [customerId]: (prev[customerId] ?? []).filter((tx) => tx.id !== transactionId),
@@ -1242,6 +1258,7 @@ export function useDaftarcha() {
           ...prev,
           [supplierId]: sortByCreatedDesc([transaction, ...(prev[supplierId] ?? [])]),
         }));
+        setAllSupplierTransactions((prev) => sortByCreatedDesc([transaction, ...prev]));
         setSupplierTxMeta((prev) => {
           const cur = prev[supplierId];
           if (!cur) return prev;
@@ -1289,6 +1306,9 @@ export function useDaftarcha() {
         setSuppliers((prev) =>
           sortByUpdatedDesc(prev.map((s) => (s.id === supplierId ? supplier : s))),
         );
+        setAllSupplierTransactions((prev) =>
+          sortByCreatedDesc(prev.map((tx) => (tx.id === transactionId ? transaction : tx))),
+        );
         setTransactionsBySupplier((prev) => ({
           ...prev,
           [supplierId]: sortByCreatedDesc(
@@ -1323,6 +1343,7 @@ export function useDaftarcha() {
         setSuppliers((prev) =>
           sortByUpdatedDesc(prev.map((s) => (s.id === supplierId ? updatedSupplier : s))),
         );
+        setAllSupplierTransactions((prev) => prev.filter((tx) => tx.id !== transactionId));
         setTransactionsBySupplier((prev) => ({
           ...prev,
           [supplierId]: (prev[supplierId] ?? []).filter((tx) => tx.id !== transactionId),
@@ -1374,12 +1395,14 @@ export function useDaftarcha() {
   return {
     shop,
     customers,
+    allTransactions,
     transactionsByCustomer,
     customerTxMeta,
     cashEntries,
     cashFeed,
     cashFeedMeta,
     suppliers,
+    allSupplierTransactions,
     transactionsBySupplier,
     supplierTxMeta,
     shoppingList,

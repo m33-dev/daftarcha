@@ -12,6 +12,7 @@ import {
   Truck,
   X,
 } from 'lucide-react';
+import { KpiCarousel } from '../components/KpiCarousel';
 import { ShopHeader } from '../components/ShopHeader';
 import { useSecurity } from '../context/SecurityContext';
 import { useScrollDirection } from '../hooks/useScrollDirection';
@@ -24,8 +25,11 @@ import type {
   Shop,
   ShoppingItem,
   Supplier,
+  SupplierTransaction,
 } from '../types';
+import { computeSupplier30DayPaid } from '../utils/analytics';
 import {
+  addDaysDateString,
   formatDueDateLabel,
   getSupplierDueStatus,
   isSupplierDueTodayOrPast,
@@ -36,6 +40,7 @@ interface ProcurementPageProps {
   shop: Shop;
   shoppingList: ShoppingItem[];
   suppliers: Supplier[];
+  allSupplierTransactions: SupplierTransaction[];
   language: Language;
   subTab: ProcurementSubTab;
   isSaving: boolean;
@@ -55,6 +60,7 @@ export function ProcurementPage({
   shop,
   shoppingList,
   suppliers,
+  allSupplierTransactions,
   language,
   subTab,
   isSaving,
@@ -90,6 +96,8 @@ export function ProcurementPage({
     let withDebt = 0;
     let dueCount = 0;
     let dueSum = 0;
+    let dueSoonSum = 0;
+    const soonCutoff = addDaysDateString(3);
     for (const s of suppliers) {
       if (s.balance > 0) {
         totalOwed += s.balance;
@@ -98,6 +106,9 @@ export function ProcurementPage({
           dueCount += 1;
           dueSum += s.balance;
         }
+        if (s.due_date && s.due_date <= soonCutoff) {
+          dueSoonSum += s.balance;
+        }
       }
     }
     return {
@@ -105,9 +116,15 @@ export function ProcurementPage({
       withDebt,
       dueCount,
       dueSum: Math.round(dueSum * 100) / 100,
+      dueSoonSum: Math.round(dueSoonSum * 100) / 100,
       total: suppliers.length,
     };
   }, [suppliers]);
+
+  const paidSuppliers30d = useMemo(
+    () => computeSupplier30DayPaid(allSupplierTransactions),
+    [allSupplierTransactions],
+  );
 
   const displayedSuppliers = useMemo(() => {
     if (!onlyDueSuppliers || supplierStats.dueCount === 0) return suppliers;
@@ -140,6 +157,68 @@ export function ProcurementPage({
 
   const isDueFilterActive = onlyDueSuppliers && supplierStats.dueCount > 0;
 
+  const procurementKpiSlides = useMemo(
+    () => [
+      {
+        id: 'suppliers-debt',
+        content: (
+          <div className="flex min-h-[152px] flex-col justify-between rounded-3xl bg-gradient-to-br from-rose-700 via-red-800 to-rose-950 p-5 text-white shadow-lg">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-sm font-medium text-rose-100">
+                <Truck className="h-4 w-4" aria-hidden="true" />
+                {t.suppliersOwedTotalLabel}
+              </p>
+              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+                {hideSummaryAmounts
+                  ? t.maskedAmount
+                  : formatSomoni(supplierStats.totalOwed, language)}
+              </p>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white tabular-nums">
+                {t.suppliersCountLabel(supplierStats.total)}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-black/22 px-3 py-1.5 text-xs font-semibold text-rose-50 tabular-nums">
+                {t.kpiSuppliersDueSoon(
+                  hideSummaryAmounts
+                    ? t.maskedAmount
+                    : formatSomoni(supplierStats.dueSoonSum, language),
+                )}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'procurement-30d',
+        content: (
+          <div className="flex min-h-[152px] flex-col justify-between rounded-3xl bg-gradient-to-br from-slate-700 via-slate-800 to-zinc-950 p-5 text-white shadow-lg">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-200">
+                <ClipboardList className="h-4 w-4" aria-hidden="true" />
+                {t.kpiProcurementMonthTitle}
+              </p>
+              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+                {hideSummaryAmounts
+                  ? t.maskedAmount
+                  : formatSomoni(paidSuppliers30d, language)}
+              </p>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-full bg-white/16 px-3 py-1.5 text-xs font-medium text-slate-100">
+                {t.kpiPaidSuppliers30d}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-black/25 px-3 py-1.5 text-xs font-semibold text-white tabular-nums">
+                {t.kpiShoppingListItems(shoppingStats.unbought)}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+    ],
+    [t, hideSummaryAmounts, supplierStats, paidSuppliers30d, shoppingStats.unbought, language],
+  );
+
   return (
     <div
       className={`screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 safe-top ${
@@ -152,6 +231,13 @@ export function ProcurementPage({
         subtitle={t.procurementTitle}
         onOpenSettings={onOpenSettings}
         onRequestUnlockOwner={onRequestUnlockOwner}
+      />
+
+      {/* Swipeable 2-Card KPI Carousel */}
+      <KpiCarousel
+        slides={procurementKpiSlides}
+        language={language}
+        ariaLabel={t.procurementTitle}
       />
 
       {/* 2 Sub-tabs: Shopping List / Suppliers */}
@@ -393,27 +479,6 @@ export function ProcurementPage({
 
       {subTab === 'suppliers' && !isSeller && (
         <main className="flex flex-1 flex-col gap-3">
-          {/* Owed to Suppliers Banner (always masked for seller / owner Eye) */}
-          <section
-            aria-label={t.suppliersOwedTotalLabel}
-            className="rounded-3xl border border-amber-500/30 bg-gradient-to-br from-amber-600 to-orange-700 p-5 text-white shadow-md"
-          >
-            <p className="text-xs font-semibold uppercase tracking-wide text-amber-100">
-              {t.suppliersOwedTotalLabel}
-            </p>
-            <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums">
-              {hideSummaryAmounts ? t.maskedAmount : formatSomoni(supplierStats.totalOwed, language)}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <span className="rounded-full bg-white/18 px-3 py-1 text-xs font-semibold">
-                {t.suppliersWithDebtCount(supplierStats.withDebt)}
-              </span>
-              <span className="rounded-full bg-black/15 px-3 py-1 text-xs font-medium text-amber-50">
-                {t.suppliersCountLabel(supplierStats.total)}
-              </span>
-            </div>
-          </section>
-
           {/* Supplier Payment Due Reminder Banner ("Пора оплатить поставщикам") */}
           {supplierStats.dueCount > 0 && (
             <button

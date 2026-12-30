@@ -123,12 +123,14 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
   const {
     shop,
     customers,
+    allTransactions,
     transactionsByCustomer,
     customerTxMeta,
     cashEntries,
     cashFeed,
     cashFeedMeta,
     suppliers,
+    allSupplierTransactions,
     transactionsBySupplier,
     supplierTxMeta,
     shoppingList,
@@ -654,6 +656,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
         <DashboardPage
           shop={shop}
           customers={customers}
+          allTransactions={allTransactions}
           language={language}
           onSelectCustomer={(id) => handleOpenCustomerDetail(id, 'debts')}
           onOpenAllCustomers={handleOpenAllCustomers}
@@ -726,6 +729,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           shop={shop}
           shoppingList={shoppingList}
           suppliers={suppliers}
+          allSupplierTransactions={allSupplierTransactions}
           language={language}
           subTab={procurementSubTab}
           isSaving={isSaving}
@@ -755,6 +759,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           customers={customers}
           suppliers={suppliers}
           cashEntries={cashEntries}
+          allTransactions={allTransactions}
           language={language}
           onSelectCustomer={(id) => handleOpenCustomerDetail(id, 'reports')}
           onOpenSettings={handleOpenSettings}

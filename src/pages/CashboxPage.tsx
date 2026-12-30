@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import {
+  Activity,
   ArrowDownLeft,
   ArrowUpRight,
   Banknote,
@@ -7,10 +8,12 @@ import {
   Mic,
   QrCode,
   Search,
+  TrendingUp,
   Wallet,
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { KpiCarousel } from '../components/KpiCarousel';
 import { ShopHeader } from '../components/ShopHeader';
 import { SwipeableRow } from '../components/SwipeableRow';
 import { useSecurity } from '../context/SecurityContext';
@@ -19,6 +22,7 @@ import { useScrollDirection } from '../hooks/useScrollDirection';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type { CashEntry, CashEntryType, CashPeriod, Language, Shop } from '../types';
+import { computeTodayVsYesterdayPace } from '../utils/analytics';
 import {
   filterCashEntriesByPeriod,
   formatDateGroupLabel,
@@ -82,6 +86,11 @@ export function CashboxPage({
     [cashEntries, period],
   );
   const summary = useMemo(() => summarizeCashEntries(periodEntries), [periodEntries]);
+  const dayPace = useMemo(() => computeTodayVsYesterdayPace(cashEntries), [cashEntries]);
+
+  const cashPct =
+    summary.income > 0 ? Math.round((summary.cashIncome / summary.income) * 100) : 0;
+  const qrPct = summary.income > 0 ? Math.max(0, 100 - cashPct) : 0;
 
   // Group paginated feed entries visually by local calendar day (Сегодня / Вчера / 29 дек)
   const groupedFeed = useMemo(() => {
@@ -115,6 +124,117 @@ export function CashboxPage({
     { id: 'month', label: t.cashPeriodMonth },
   ];
 
+  const kpiSlides = useMemo(
+    () => [
+      {
+        id: 'cash-profit',
+        content: (
+          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-emerald-600 via-green-700 to-emerald-950 p-5 text-white shadow-lg">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-100">
+                <TrendingUp className="h-4 w-4" aria-hidden="true" />
+                {t.kpiCashProfitTitle}
+              </p>
+              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+                {hideSummaryAmounts
+                  ? t.maskedAmount
+                  : formatSomoni(summary.profit, language, summary.profit !== 0)}
+              </p>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white tabular-nums">
+                {t.cashIncomeLabel}:{' '}
+                {hideSummaryAmounts ? t.maskedAmount : `+${formatSomoni(summary.income, language)}`}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-black/22 px-3 py-1.5 text-xs font-semibold text-emerald-50 tabular-nums">
+                {t.cashExpenseLabel}:{' '}
+                {hideSummaryAmounts
+                  ? t.maskedAmount
+                  : `−${formatSomoni(summary.expense, language)}`}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'cash-vs-qr',
+        content: (
+          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-sky-600 via-blue-700 to-indigo-950 p-5 text-white shadow-lg">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-sm font-medium text-sky-100">
+                <QrCode className="h-4 w-4" aria-hidden="true" />
+                {t.kpiCashVsQrTitle}
+              </p>
+              <div className="mt-2.5 grid grid-cols-2 gap-2.5 tabular-nums">
+                <div>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-100/90">
+                    <Banknote className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t.cashMethodCash} · {hideSummaryAmounts ? '••%' : `${cashPct}%`}
+                  </span>
+                  <p className="mt-0.5 text-lg font-extrabold">
+                    {hideSummaryAmounts
+                      ? t.maskedAmount
+                      : formatSomoni(summary.cashIncome, language)}
+                  </p>
+                </div>
+                <div>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-100/90">
+                    <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t.cashMethodQr} · {hideSummaryAmounts ? '••%' : `${qrPct}%`}
+                  </span>
+                  <p className="mt-0.5 text-lg font-extrabold">
+                    {hideSummaryAmounts
+                      ? t.maskedAmount
+                      : formatSomoni(summary.qrIncome, language)}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-black/25">
+              <div
+                className="h-full rounded-full bg-emerald-300 transition-all duration-300"
+                style={{ width: `${hideSummaryAmounts ? 50 : cashPct}%` }}
+              />
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'day-pace',
+        content: (
+          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-violet-600 via-purple-700 to-indigo-950 p-5 text-white shadow-lg">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-sm font-medium text-violet-100">
+                <Activity className="h-4 w-4" aria-hidden="true" />
+                {t.kpiDayPaceTitle}
+              </p>
+              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+                {hideSummaryAmounts
+                  ? t.maskedAmount
+                  : formatSomoni(dayPace.todayIncome, language)}
+              </p>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white tabular-nums">
+                {t.kpiTodayOpsCount(dayPace.todayOpsCount)}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-black/22 px-3 py-1.5 text-xs font-semibold text-violet-50 tabular-nums">
+                {hideSummaryAmounts
+                  ? '••%'
+                  : dayPace.deltaPct === null
+                    ? t.kpiNoYesterdayData
+                    : t.kpiVsYesterday(
+                        `${dayPace.deltaPct >= 0 ? '+' : '−'}${Math.abs(dayPace.deltaPct)}%`,
+                      )}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+    ],
+    [t, hideSummaryAmounts, summary, cashPct, qrPct, dayPace, language],
+  );
+
   return (
     <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-40 safe-top">
       <ShopHeader
@@ -130,7 +250,7 @@ export function CashboxPage({
       <div
         role="tablist"
         aria-label={t.cashTitle}
-        className="mb-4 grid grid-cols-3 gap-1 rounded-2xl bg-[var(--surface-subtle)] p-1"
+        className="mb-3.5 grid grid-cols-3 gap-1 rounded-2xl bg-[var(--surface-subtle)] p-1"
       >
         {periods.map((p) => {
           const active = period === p.id;
@@ -158,52 +278,8 @@ export function CashboxPage({
         })}
       </div>
 
-      {/* 3 Compact KPI Cards (always masked for seller — Blind Cashbox) */}
-      <section className="mb-3 grid grid-cols-3 gap-2">
-        <div className="app-card rounded-2xl p-2.5 sm:p-3">
-          <p className="text-[11px] font-semibold text-[var(--text-muted)]">{t.cashIncomeLabel}</p>
-          <p className="mt-1 whitespace-nowrap text-[14px] font-extrabold text-[var(--success-ink)] tabular-nums sm:text-lg">
-            {hideSummaryAmounts ? t.maskedAmount : `+${formatSomoni(summary.income, language)}`}
-          </p>
-        </div>
-
-        <div className="app-card rounded-2xl p-2.5 sm:p-3">
-          <p className="text-[11px] font-semibold text-[var(--text-muted)]">{t.cashExpenseLabel}</p>
-          <p className="mt-1 whitespace-nowrap text-[14px] font-extrabold text-[var(--danger-ink)] tabular-nums sm:text-lg">
-            {hideSummaryAmounts ? t.maskedAmount : `−${formatSomoni(summary.expense, language)}`}
-          </p>
-        </div>
-
-        <div className="app-card rounded-2xl p-2.5 sm:p-3">
-          <p className="text-[11px] font-semibold text-[var(--text-muted)]">{t.cashProfitLabel}</p>
-          <p
-            className={`mt-1 whitespace-nowrap text-[14px] font-extrabold tabular-nums sm:text-lg ${
-              summary.profit >= 0 ? 'text-[var(--color-accent)]' : 'text-[var(--danger-ink)]'
-            }`}
-          >
-            {hideSummaryAmounts
-              ? t.maskedAmount
-              : formatSomoni(summary.profit, language, summary.profit < 0)}
-          </p>
-        </div>
-      </section>
-
-      {/* Cash vs QR Breakdown Strip (always masked for seller) */}
-      <div className="app-card mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-xs">
-        <span className="font-semibold text-[var(--text-muted)]">{t.cashBreakdownLabel}:</span>
-        <div className="flex flex-wrap items-center gap-3 tabular-nums">
-          <span className="inline-flex items-center gap-1 font-bold text-[var(--text)]">
-            <Banknote className="h-3.5 w-3.5 text-[var(--success-ink)]" aria-hidden="true" />
-            {t.cashMethodCash}:{' '}
-            {hideSummaryAmounts ? t.maskedAmount : formatSomoni(summary.cashIncome, language)}
-          </span>
-          <span className="inline-flex items-center gap-1 font-bold text-[var(--text)]">
-            <QrCode className="h-3.5 w-3.5 text-[var(--color-accent)]" aria-hidden="true" />
-            {t.cashMethodQr}:{' '}
-            {hideSummaryAmounts ? t.maskedAmount : formatSomoni(summary.qrIncome, language)}
-          </span>
-        </div>
-      </div>
+      {/* Swipeable 3-Card KPI Carousel (always masked for seller — Blind Cashbox) */}
+      <KpiCarousel slides={kpiSlides} language={language} ariaLabel={t.cashTitle} />
 
       {/* Action Buttons: + Income / - Expense */}
       <div className="mb-5 grid grid-cols-2 gap-2.5">

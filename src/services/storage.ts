@@ -55,6 +55,7 @@ interface DemoDatabase {
   v5Seeded?: boolean;
   v6Seeded?: boolean;
   v7Seeded?: boolean;
+  v8Seeded?: boolean;
 }
 
 function normalizeSellerEditPolicy(value: unknown): SellerEditPolicy {
@@ -836,19 +837,357 @@ function seedDemoData(shop: Shop): DemoDatabase {
   ];
 
   const v2 = seedV2Collections(shop.id);
+  const v8 = seedV8HistoricalAnalytics(shop.id, [c1, c2, c3, c4, c5], v2.suppliers);
 
   return {
     shop,
     customers: [c1, c2, c3, c4, c5],
-    transactions,
-    ...v2,
+    transactions: [...transactions, ...v8.transactions],
+    cash_entries: [...v2.cash_entries, ...v8.cash_entries],
+    suppliers: v2.suppliers,
+    supplier_transactions: [...v2.supplier_transactions, ...v8.supplier_transactions],
+    shopping_list: v2.shopping_list,
     v2Seeded: true,
     v3Seeded: true,
     v4Seeded: true,
     v5Seeded: true,
     v6Seeded: true,
     v7Seeded: true,
+    v8Seeded: true,
   };
+}
+
+/**
+ * Generates realistic 30-day + 6-month historical entries (varied weekdays, all 6 expense
+ * categories, matched debt/payment pairs, and supplier payments) so all 4 Reports charts,
+ * period comparisons, and KPI carousels look alive right away without shifting current balances.
+ */
+function seedV8HistoricalAnalytics(
+  shopId: string,
+  customers: Customer[],
+  suppliers: Supplier[],
+): {
+  cash_entries: CashEntry[];
+  transactions: Transaction[];
+  supplier_transactions: SupplierTransaction[];
+} {
+  const cash_entries: CashEntry[] = [];
+  const transactions: Transaction[] = [];
+  const supplier_transactions: SupplierTransaction[] = [];
+
+  // Weekday base multipliers (Sun=0 .. Sat=6) so Friday & Saturday peak naturally
+  const weekdayBase: Record<number, number> = {
+    0: 1480, // Sun
+    1: 1240, // Mon
+    2: 1360, // Tue
+    3: 1420, // Wed
+    4: 1550, // Thu
+    5: 1980, // Fri (peak)
+    6: 2150, // Sat (peak)
+  };
+
+  // Fill days 7..29 (days 0..6 are already covered by seedV2Collections)
+  for (let d = 7; d <= 29; d += 1) {
+    const dateObj = new Date();
+    dateObj.setDate(dateObj.getDate() - d);
+    const dow = dateObj.getDay();
+    const base = weekdayBase[dow] ?? 1400;
+    const jitter = ((d * 73) % 240) - 110;
+    const totalDaySales = Math.max(900, Math.round((base + jitter) / 10) * 10);
+    const qrShare = d % 3 === 0 ? 0.36 : 0.28;
+    const qrAmount = Math.round((totalDaySales * qrShare) / 10) * 10;
+    const cashAmount = totalDaySales - qrAmount;
+
+    cash_entries.push({
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'cash',
+      category: 'sales',
+      amount: cashAmount,
+      comment: 'Савдои рӯзона (нақд)',
+      created_by_role: d % 4 === 0 ? 'seller' : 'owner',
+      created_at: daysAgo(d, 3),
+    });
+
+    cash_entries.push({
+      id: makeId(),
+      shop_id: shopId,
+      type: 'income',
+      payment_method: 'qr_card',
+      category: 'sales',
+      amount: qrAmount,
+      comment: d % 2 === 0 ? 'Пардохт бо Alif QR' : 'Пардохт бо DC QR',
+      created_by_role: 'owner',
+      created_at: daysAgo(d, 1),
+    });
+
+    // Wholesale restock every 3 days
+    if (d % 3 === 1) {
+      cash_entries.push({
+        id: makeId(),
+        shop_id: shopId,
+        type: 'expense',
+        payment_method: 'cash',
+        category: 'wholesale',
+        amount: 720 + ((d * 41) % 380),
+        comment: 'Хариди бор аз анбор',
+        created_by_role: 'owner',
+        created_at: daysAgo(d, -2),
+      });
+    }
+  }
+
+  // Diverse expense categories over the last 30 days (so Donut chart shows all 6 slices)
+  cash_entries.push(
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'expense',
+      payment_method: 'qr_card',
+      category: 'rent',
+      amount: 1800,
+      comment: 'Иҷораи мағоза',
+      created_by_role: 'owner',
+      created_at: daysAgo(15, 2),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'expense',
+      payment_method: 'cash',
+      category: 'salary',
+      amount: 1450,
+      comment: 'Маоши фурӯшанда',
+      created_by_role: 'owner',
+      created_at: daysAgo(12, 1),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'expense',
+      payment_method: 'qr_card',
+      category: 'utilities',
+      amount: 340,
+      comment: 'Барқ, об ва интернет',
+      created_by_role: 'owner',
+      created_at: daysAgo(19, 2),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'expense',
+      payment_method: 'cash',
+      category: 'personal',
+      amount: 420,
+      comment: 'Хароҷоти оилавӣ',
+      created_by_role: 'owner',
+      created_at: daysAgo(11, -1),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      type: 'expense',
+      payment_method: 'cash',
+      category: 'other',
+      amount: 260,
+      comment: 'Халта, скотч ва таъмири хурд',
+      created_by_role: 'owner',
+      created_at: daysAgo(22, 0),
+    },
+  );
+
+  // Previous 30-day window & 6-month history so Period Comparison & 6m chart look rich
+  const monthlyPoints = [
+    { daysBack: 38, incCash: 16200, incQr: 6400, expWholesale: 11200, expRent: 3000, expSalary: 1400 },
+    { daysBack: 68, incCash: 14900, incQr: 5800, expWholesale: 10400, expRent: 3000, expSalary: 1400 },
+    { daysBack: 98, incCash: 15800, incQr: 5200, expWholesale: 10800, expRent: 2800, expSalary: 1350 },
+    { daysBack: 128, incCash: 13900, incQr: 4600, expWholesale: 9600, expRent: 2800, expSalary: 1300 },
+    { daysBack: 158, incCash: 13200, incQr: 4100, expWholesale: 9100, expRent: 2800, expSalary: 1300 },
+  ];
+
+  for (const m of monthlyPoints) {
+    cash_entries.push(
+      {
+        id: makeId(),
+        shop_id: shopId,
+        type: 'income',
+        payment_method: 'cash',
+        category: 'sales',
+        amount: m.incCash,
+        comment: 'Ҷамъбасти савдои моҳ (нақд)',
+        created_by_role: 'owner',
+        created_at: daysAgo(m.daysBack, 2),
+      },
+      {
+        id: makeId(),
+        shop_id: shopId,
+        type: 'income',
+        payment_method: 'qr_card',
+        category: 'sales',
+        amount: m.incQr,
+        comment: 'Ҷамъбасти савдои моҳ (QR)',
+        created_by_role: 'owner',
+        created_at: daysAgo(m.daysBack - 1, 2),
+      },
+      {
+        id: makeId(),
+        shop_id: shopId,
+        type: 'expense',
+        payment_method: 'cash',
+        category: 'wholesale',
+        amount: m.expWholesale,
+        comment: 'Хариди яклухти моҳона',
+        created_by_role: 'owner',
+        created_at: daysAgo(m.daysBack + 1, 1),
+      },
+      {
+        id: makeId(),
+        shop_id: shopId,
+        type: 'expense',
+        payment_method: 'qr_card',
+        category: 'rent',
+        amount: m.expRent,
+        comment: 'Иҷораи моҳона',
+        created_by_role: 'owner',
+        created_at: daysAgo(m.daysBack + 2, 1),
+      },
+      {
+        id: makeId(),
+        shop_id: shopId,
+        type: 'expense',
+        payment_method: 'cash',
+        category: 'salary',
+        amount: m.expSalary,
+        comment: 'Маоши фурӯшанда',
+        created_by_role: 'owner',
+        created_at: daysAgo(m.daysBack, -1),
+      },
+    );
+  }
+
+  // Matched historical customer debt/payment pairs (net 0 effect on current customer balances)
+  const cFirst = customers[0];
+  const cSecond = customers[1] ?? cFirst;
+  const cThird = customers[2] ?? cFirst;
+  const cFifth = customers[4] ?? cFirst;
+
+  if (cFirst) {
+    const pairs: Array<{
+      customer: Customer;
+      amount: number;
+      debtDaysAgo: number;
+      payDaysAgo: number;
+      debtComment: string;
+      payComment: string;
+    }> = [
+      {
+        customer: cFirst,
+        amount: 320,
+        debtDaysAgo: 26,
+        payDaysAgo: 21,
+        debtComment: 'Орд, биринҷ ва чой',
+        payComment: 'Бозгашти қарз (нақд)',
+      },
+      {
+        customer: cSecond,
+        amount: 480,
+        debtDaysAgo: 17,
+        payDaysAgo: 13,
+        debtComment: 'Равған ва шакар',
+        payComment: 'Пардохт бо Alif',
+      },
+      {
+        customer: cThird,
+        amount: 260,
+        debtDaysAgo: 14,
+        payDaysAgo: 10,
+        debtComment: 'Маҳсулоти хӯрокворӣ',
+        payComment: 'Пурра баргардонд',
+      },
+      {
+        customer: cFifth,
+        amount: 190,
+        debtDaysAgo: 5,
+        payDaysAgo: 1,
+        debtComment: 'Маҳсулоти рӯзгор',
+        payComment: 'Нақд баргардонд',
+      },
+      {
+        customer: cFirst,
+        amount: 410,
+        debtDaysAgo: 46,
+        payDaysAgo: 39,
+        debtComment: 'Харид барои тӯй',
+        payComment: 'Пардохти пурра',
+      },
+      {
+        customer: cSecond,
+        amount: 550,
+        debtDaysAgo: 78,
+        payDaysAgo: 69,
+        debtComment: 'Маҳсулоти моҳона',
+        payComment: 'Бозгашт тавассути корт',
+      },
+    ];
+
+    for (const p of pairs) {
+      transactions.push(
+        {
+          id: makeId(),
+          shop_id: shopId,
+          customer_id: p.customer.id,
+          type: 'debt',
+          amount: p.amount,
+          comment: p.debtComment,
+          due_date: addDaysDateString(-p.payDaysAgo),
+          created_by_role: 'owner',
+          created_at: daysAgo(p.debtDaysAgo, 2),
+        },
+        {
+          id: makeId(),
+          shop_id: shopId,
+          customer_id: p.customer.id,
+          type: 'payment',
+          amount: p.amount,
+          comment: p.payComment,
+          due_date: null,
+          created_by_role: 'owner',
+          created_at: daysAgo(p.payDaysAgo, 1),
+        },
+      );
+    }
+  }
+
+  // Matched historical supplier pair within last 30 days (net 0 effect on supplier balance)
+  if (suppliers[0]) {
+    supplier_transactions.push(
+      {
+        id: makeId(),
+        shop_id: shopId,
+        supplier_id: suppliers[0].id,
+        type: 'goods_received',
+        amount: 1400,
+        comment: 'Партияи орд ва шакар',
+        due_date: addDaysDateString(-16),
+        created_by_role: 'owner',
+        created_at: daysAgo(23, 2),
+      },
+      {
+        id: makeId(),
+        shop_id: shopId,
+        supplier_id: suppliers[0].id,
+        type: 'paid',
+        amount: 1400,
+        comment: 'Пардохти пурра ба анбор',
+        due_date: null,
+        created_by_role: 'owner',
+        created_at: daysAgo(16, 1),
+      },
+    );
+  }
+
+  return { cash_entries, transactions, supplier_transactions };
 }
 
 function readDemoDb(): DemoDatabase {
@@ -927,6 +1266,7 @@ function readDemoDb(): DemoDatabase {
       v5Seeded: parsed.v5Seeded,
       v6Seeded: parsed.v6Seeded,
       v7Seeded: parsed.v7Seeded,
+      v8Seeded: parsed.v8Seeded,
     };
 
     let mutated = false;
@@ -1010,6 +1350,16 @@ function readDemoDb(): DemoDatabase {
         }
       }
       db.v7Seeded = true;
+      mutated = true;
+    }
+
+    // Upgrade existing v7 Demo users with 30-day & 6-month analytics data for Reports charts
+    if (db.shop && !db.v8Seeded) {
+      const v8 = seedV8HistoricalAnalytics(db.shop.id, db.customers, db.suppliers);
+      db.cash_entries = [...db.cash_entries, ...v8.cash_entries];
+      db.transactions = [...db.transactions, ...v8.transactions];
+      db.supplier_transactions = [...db.supplier_transactions, ...v8.supplier_transactions];
+      db.v8Seeded = true;
       mutated = true;
     }
 
@@ -1741,6 +2091,24 @@ export async function deleteCustomer(shopId: string, customerId: string): Promis
   if (error) throw error;
 }
 
+export async function getAllTransactions(shopId: string): Promise<Transaction[]> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    return sortByCreatedDesc(db.transactions.filter((tx) => tx.shop_id === shopId));
+  }
+
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('transactions')
+    .select('*')
+    .eq('shop_id', shopId)
+    .order('created_at', { ascending: false })
+    .limit(2000);
+
+  if (error) throw error;
+  return (data ?? []).map((row) => normalizeTransactionRow(row as Record<string, unknown>));
+}
+
 export async function getTransactions(customerId: string): Promise<Transaction[]> {
   if (IS_DEMO_MODE) {
     const db = readDemoDb();
@@ -2429,6 +2797,26 @@ export async function deleteSupplier(shopId: string, supplierId: string): Promis
     .eq('shop_id', shopId);
 
   if (error) throw error;
+}
+
+export async function getAllSupplierTransactions(shopId: string): Promise<SupplierTransaction[]> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    return sortByCreatedDesc(db.supplier_transactions.filter((tx) => tx.shop_id === shopId));
+  }
+
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('supplier_transactions')
+    .select('*')
+    .eq('shop_id', shopId)
+    .order('created_at', { ascending: false })
+    .limit(1000);
+
+  if (error) throw error;
+  return (data ?? []).map((row) =>
+    normalizeSupplierTransactionRow(row as Record<string, unknown>),
+  );
 }
 
 export async function getSupplierTransactions(supplierId: string): Promise<SupplierTransaction[]> {

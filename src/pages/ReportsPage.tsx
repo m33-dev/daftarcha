@@ -1,34 +1,52 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeftRight,
   ChevronRight,
   Download,
   KeyRound,
   Lock,
   Scale,
+  ShieldCheck,
   TrendingUp,
   Truck,
   Users,
 } from 'lucide-react';
+import { KpiCarousel } from '../components/KpiCarousel';
 import { ShopHeader } from '../components/ShopHeader';
+import { CashFlowChart } from '../components/charts/CashFlowChart';
+import { DebtFlowChart } from '../components/charts/DebtFlowChart';
+import { ExpenseDonutChart } from '../components/charts/ExpenseDonutChart';
+import { PaymentAndWeekdaysCard } from '../components/charts/PaymentAndWeekdaysCard';
 import { useSecurity } from '../context/SecurityContext';
 import { formatAmountNumber, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
-import type { CashEntry, Customer, Language, ReportPeriod, Shop, Supplier } from '../types';
-import { downloadFullReportCsv } from '../utils/exportCsv';
+import type {
+  CashEntry,
+  Customer,
+  Language,
+  ReportPeriod,
+  Shop,
+  Supplier,
+  Transaction,
+} from '../types';
 import {
-  buildDailyCashSeries,
-  filterCashEntriesByDays,
-  isOverCreditLimit,
-  roundMoney,
-  summarizeCashEntries,
-} from '../utils/finance';
+  buildCashFlowSeries,
+  buildDebtFlowSeries,
+  buildExpenseBreakdown,
+  buildWeekdayAverages,
+  computePeriodComparison,
+  filterEntriesForReportPeriod,
+} from '../utils/analytics';
+import { downloadFullReportCsv } from '../utils/exportCsv';
+import { isOverCreditLimit, roundMoney, summarizeCashEntries } from '../utils/finance';
 
 interface ReportsPageProps {
   shop: Shop;
   customers: Customer[];
   suppliers: Supplier[];
   cashEntries: CashEntry[];
+  allTransactions: Transaction[];
   language: Language;
   onSelectCustomer: (customerId: string) => void;
   onOpenSettings: () => void;
@@ -36,11 +54,17 @@ interface ReportsPageProps {
   onNotify: (message: string) => void;
 }
 
+function formatDeltaBadge(delta: number | null, fallback: string): string {
+  if (delta === null) return fallback;
+  return `${delta >= 0 ? '+' : '−'}${Math.abs(delta)}%`;
+}
+
 export function ReportsPage({
   shop,
   customers,
   suppliers,
   cashEntries,
+  allTransactions,
   language,
   onSelectCustomer,
   onOpenSettings,
@@ -49,10 +73,10 @@ export function ReportsPage({
 }: ReportsPageProps) {
   const t = translations[language];
   const { isSeller, hideSummaryAmounts: privacyMode } = useSecurity();
-  const [period, setPeriod] = useState<ReportPeriod>(7);
+  const [period, setPeriod] = useState<ReportPeriod>(30);
 
   const periodCashEntries = useMemo(
-    () => filterCashEntriesByDays(cashEntries, period),
+    () => filterEntriesForReportPeriod(cashEntries, period),
     [cashEntries, period],
   );
 
@@ -69,22 +93,34 @@ export function ReportsPage({
       suppliers.reduce((sum, s) => (s.balance > 0 ? sum + s.balance : sum), 0),
     );
     const netDebtPosition = roundMoney(customersOweUs - weOweSuppliers);
-    return { customersOweUs, weOweSuppliers, netDebtPosition };
-  }, [customers, suppliers]);
+    const businessHealth = roundMoney(cashSummary.profit + customersOweUs - weOweSuppliers);
+    return { customersOweUs, weOweSuppliers, netDebtPosition, businessHealth };
+  }, [customers, suppliers, cashSummary.profit]);
 
-  const dailySeries = useMemo(
-    () => buildDailyCashSeries(cashEntries, language, 7),
-    [cashEntries, language],
+  const periodComparison = useMemo(
+    () => computePeriodComparison(cashEntries, period),
+    [cashEntries, period],
   );
 
-  const maxBarValue = useMemo(() => {
-    let maxVal = 0;
-    for (const day of dailySeries) {
-      if (day.income > maxVal) maxVal = day.income;
-      if (day.expense > maxVal) maxVal = day.expense;
-    }
-    return maxVal;
-  }, [dailySeries]);
+  const cashFlowSeries = useMemo(
+    () => buildCashFlowSeries(cashEntries, period, language),
+    [cashEntries, period, language],
+  );
+
+  const expenseBreakdown = useMemo(
+    () => buildExpenseBreakdown(cashEntries, period),
+    [cashEntries, period],
+  );
+
+  const debtFlowSeries = useMemo(
+    () => buildDebtFlowSeries(allTransactions, period, language),
+    [allTransactions, period, language],
+  );
+
+  const weekdaySeries = useMemo(
+    () => buildWeekdayAverages(cashEntries, language),
+    [cashEntries, language],
+  );
 
   const topDebtors = useMemo(
     () =>
@@ -93,6 +129,79 @@ export function ReportsPage({
         .sort((a, b) => b.balance - a.balance)
         .slice(0, 5),
     [customers],
+  );
+
+  const reportKpiSlides = useMemo(
+    () => [
+      {
+        id: 'business-health',
+        content: (
+          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-amber-600 via-yellow-700 to-zinc-900 p-5 text-white shadow-lg">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-100">
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                {t.kpiBusinessHealthTitle}
+              </p>
+              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+                {privacyMode
+                  ? t.maskedAmount
+                  : formatSomoni(businessMetrics.businessHealth, language, true)}
+              </p>
+              <p className="mt-1 text-[11px] font-medium text-amber-100/85">
+                {t.kpiBusinessHealthFormula}
+              </p>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-full bg-white/18 px-3 py-1 text-xs font-semibold text-white tabular-nums">
+                +{privacyMode ? t.maskedAmount : formatSomoni(businessMetrics.customersOweUs, language)}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-black/28 px-3 py-1 text-xs font-semibold text-amber-50 tabular-nums">
+                −{privacyMode ? t.maskedAmount : formatSomoni(businessMetrics.weOweSuppliers, language)}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'period-compare',
+        content: (
+          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-indigo-600 via-indigo-700 to-slate-950 p-5 text-white shadow-lg">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-100">
+                <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+                {t.kpiPeriodCompareTitle}
+              </p>
+              <div className="mt-2.5 grid grid-cols-2 gap-3 tabular-nums">
+                <div>
+                  <p className="text-[11px] font-medium text-indigo-100/85">
+                    {t.kpiRevenueChange}
+                  </p>
+                  <p className="mt-0.5 text-2xl font-extrabold text-emerald-300">
+                    {privacyMode
+                      ? '••%'
+                      : formatDeltaBadge(periodComparison.incomeDeltaPct, t.kpiNoPrevData)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-medium text-indigo-100/85">
+                    {t.kpiExpenseChange}
+                  </p>
+                  <p className="mt-0.5 text-2xl font-extrabold text-rose-300">
+                    {privacyMode
+                      ? '••%'
+                      : formatDeltaBadge(periodComparison.expenseDeltaPct, t.kpiNoPrevData)}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <p className="mt-3 text-[11px] font-medium text-indigo-100/80">
+              {t.kpiVsPrevPeriod}
+            </p>
+          </div>
+        ),
+      },
+    ],
+    [t, privacyMode, businessMetrics, periodComparison, language],
   );
 
   const handleExportFullReport = () => {
@@ -155,6 +264,12 @@ export function ReportsPage({
     );
   }
 
+  const periodOptions: Array<{ value: ReportPeriod; label: string }> = [
+    { value: 7, label: t.reportsPeriod7 },
+    { value: 30, label: t.reportsPeriod30 },
+    { value: 180, label: t.reportsPeriod180 },
+  ];
+
   return (
     <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-28 safe-top">
       <ShopHeader
@@ -165,24 +280,24 @@ export function ReportsPage({
         onRequestUnlockOwner={onRequestUnlockOwner}
       />
 
-      {/* Period Toggle: 7 days / 30 days */}
+      {/* Scale Switcher: 7 days / 30 days / 6 months */}
       <div
         role="tablist"
         aria-label={t.reportsTitle}
-        className="mb-4 grid grid-cols-2 gap-1 rounded-2xl bg-[var(--surface-subtle)] p-1"
+        className="mb-3.5 grid grid-cols-3 gap-1 rounded-2xl bg-[var(--surface-subtle)] p-1"
       >
-        {([7, 30] as ReportPeriod[]).map((days) => {
-          const active = period === days;
+        {periodOptions.map((opt) => {
+          const active = period === opt.value;
           return (
             <button
-              key={days}
+              key={opt.value}
               type="button"
               role="tab"
               aria-selected={active}
               onClick={() => {
                 if (!active) {
                   triggerHapticImpact('light');
-                  setPeriod(days);
+                  setPeriod(opt.value);
                 }
               }}
               className={`min-h-11 rounded-xl text-xs font-bold transition-all active:scale-[0.98] sm:text-sm ${
@@ -191,11 +306,14 @@ export function ReportsPage({
                   : 'text-[var(--text-muted)] hover:text-[var(--text)]'
               }`}
             >
-              {days === 7 ? t.reportsPeriod7 : t.reportsPeriod30}
+              {opt.label}
             </button>
           );
         })}
       </div>
+
+      {/* Swipeable 2-Card KPI Carousel */}
+      <KpiCarousel slides={reportKpiSlides} language={language} ariaLabel={t.reportsTitle} />
 
       <main className="flex flex-col gap-4">
         {/* 4 Key Business Balance Metrics */}
@@ -282,127 +400,35 @@ export function ReportsPage({
           </div>
         </section>
 
-        {/* Lightweight Pure SVG Bar Chart: Income vs Expense (7 days) */}
-        <section className="app-card rounded-3xl p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-[var(--text)]">{t.reportsChartTitle}</h2>
-              <p className="text-xs text-[var(--text-muted)]">{t.reportsChartSubtitle}</p>
-            </div>
-            <div className="flex items-center gap-3 text-[11px] font-semibold">
-              <span className="inline-flex items-center gap-1 text-[var(--success-ink)]">
-                <span className="h-2.5 w-2.5 rounded-sm bg-[var(--success)]" aria-hidden="true" />
-                {t.cashIncomeLabel}
-              </span>
-              <span className="inline-flex items-center gap-1 text-[var(--danger-ink)]">
-                <span className="h-2.5 w-2.5 rounded-sm bg-[var(--danger)]" aria-hidden="true" />
-                {t.cashExpenseLabel}
-              </span>
-            </div>
-          </div>
+        {/* Chart 1: Interactive Cash Flow (Income vs Expense + Avg Line + Clickable Legend) */}
+        <CashFlowChart
+          series={cashFlowSeries}
+          language={language}
+          privacyMode={privacyMode}
+        />
 
-          {maxBarValue <= 0 ? (
-            <div className="py-8 text-center text-xs text-[var(--text-muted)]">
-              {t.reportsChartNoData}
-            </div>
-          ) : (
-            <div className="w-full">
-              <svg
-                viewBox="0 0 350 176"
-                role="img"
-                aria-label={t.reportsChartTitle}
-                className={`h-44 w-full overflow-visible transition-all duration-200 ${
-                  privacyMode ? 'blur-[6px] select-none' : ''
-                }`}
-              >
-                {/* Horizontal grid lines */}
-                {[0, 0.5, 1].map((ratio) => {
-                  const y = 136 - ratio * 116;
-                  const labelVal = Math.round(maxBarValue * ratio);
-                  return (
-                    <g key={ratio}>
-                      <line
-                        x1="34"
-                        x2="346"
-                        y1={y}
-                        y2={y}
-                        stroke="currentColor"
-                        strokeOpacity="0.1"
-                        strokeDasharray={ratio === 0 ? undefined : '3 3'}
-                      />
-                      <text
-                        x="30"
-                        y={y + 3}
-                        textAnchor="end"
-                        fill="var(--text-muted)"
-                        fontSize="10"
-                      >
-                        {labelVal >= 1000
-                          ? `${(labelVal / 1000).toFixed(1).replace('.0', '')}k`
-                          : labelVal}
-                      </text>
-                    </g>
-                  );
-                })}
+        {/* Chart 2: Expense Categories Donut Chart */}
+        <ExpenseDonutChart
+          breakdown={expenseBreakdown}
+          language={language}
+          privacyMode={privacyMode}
+        />
 
-                {/* Grouped bars per day */}
-                {dailySeries.map((day, i) => {
-                  const slotWidth = 310 / 7;
-                  const baseX = 38 + i * slotWidth;
-                  const barW = 13;
-                  const incH = Math.max(day.income > 0 ? 4 : 0, (day.income / maxBarValue) * 116);
-                  const expH = Math.max(day.expense > 0 ? 4 : 0, (day.expense / maxBarValue) * 116);
-                  const center = baseX + barW + 1.5;
+        {/* Chart 3: Debt Flow (Issued vs Returned + 1-line Insight) */}
+        <DebtFlowChart
+          series={debtFlowSeries}
+          language={language}
+          privacyMode={privacyMode}
+        />
 
-                  return (
-                    <g key={day.dateKey}>
-                      <rect
-                        x={baseX}
-                        y={136 - incH}
-                        width={barW}
-                        height={incH}
-                        rx="4"
-                        fill="var(--success)"
-                      >
-                        <title>{`${day.weekdayLabel} ${day.dayNum}: +${formatSomoni(day.income, language)}`}</title>
-                      </rect>
-                      <rect
-                        x={baseX + barW + 3}
-                        y={136 - expH}
-                        width={barW}
-                        height={expH}
-                        rx="4"
-                        fill="var(--danger)"
-                      >
-                        <title>{`${day.weekdayLabel} ${day.dayNum}: −${formatSomoni(day.expense, language)}`}</title>
-                      </rect>
-                      <text
-                        x={center}
-                        y="153"
-                        textAnchor="middle"
-                        fill="var(--text-muted)"
-                        fontSize="10.5"
-                        fontWeight="600"
-                      >
-                        {day.weekdayLabel}
-                      </text>
-                      <text
-                        x={center}
-                        y="167"
-                        textAnchor="middle"
-                        fill="var(--text-muted)"
-                        fontSize="9.5"
-                        opacity="0.75"
-                      >
-                        {day.dayNum}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-          )}
-        </section>
+        {/* Chart 4: Cash vs QR Progress Bar + Best Days of Week */}
+        <PaymentAndWeekdaysCard
+          cashIncome={cashSummary.cashIncome}
+          qrIncome={cashSummary.qrIncome}
+          weekdaySeries={weekdaySeries}
+          language={language}
+          privacyMode={privacyMode}
+        />
 
         {/* Top-5 Largest Debtors */}
         <section className="app-card rounded-3xl p-4">

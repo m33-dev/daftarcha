@@ -40,7 +40,7 @@ export type SupplierTransactionType = 'goods_received' | 'paid';
 
 export type ProcurementSubTab = 'shopping' | 'suppliers';
 
-export type ReportPeriod = 7 | 30;
+export type ReportPeriod = 7 | 30 | 180;
 
 export type PaymentBank = 'alif' | 'dc' | 'eskhata' | 'korti_milli' | 'other';
 

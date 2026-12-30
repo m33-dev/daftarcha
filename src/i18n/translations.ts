@@ -227,6 +227,7 @@ export interface TranslationDict {
   reportsTitle: string;
   reportsPeriod7: string;
   reportsPeriod30: string;
+  reportsPeriod180: string;
   reportsBusinessBalance: string;
   reportsNetProfit: string;
   reportsCustomersOweUs: string;
@@ -239,6 +240,51 @@ export interface TranslationDict {
   reportsTopDebtorsEmpty: string;
   reportsExportBtn: string;
   reportsExportDone: string;
+
+  // v8 KPI Carousels & 4 SVG Charts
+  carouselDotAria: (index: number, total: number) => string;
+  kpiRiskTitle: string;
+  kpiOverdueCount: (n: number) => string;
+  kpiDueTodaySum: (amount: string) => string;
+  kpiDebtFlow30Title: string;
+  kpiReturnedLabel: string;
+  kpiIssuedLabel: string;
+  kpiReturnRate: (pct: number) => string;
+  kpiCashProfitTitle: string;
+  kpiCashVsQrTitle: string;
+  kpiDayPaceTitle: string;
+  kpiTodayOpsCount: (n: number) => string;
+  kpiVsYesterday: (delta: string) => string;
+  kpiNoYesterdayData: string;
+  kpiSuppliersDueSoon: (amount: string) => string;
+  kpiProcurementMonthTitle: string;
+  kpiPaidSuppliers30d: string;
+  kpiShoppingListItems: (n: number) => string;
+  kpiBusinessHealthTitle: string;
+  kpiBusinessHealthFormula: string;
+  kpiPeriodCompareTitle: string;
+  kpiRevenueChange: string;
+  kpiExpenseChange: string;
+  kpiVsPrevPeriod: string;
+  kpiNoPrevData: string;
+  chartCashFlowTitle: string;
+  chartAvgIncome: (amount: string) => string;
+  chartNetShort: string;
+  chartTapHint: string;
+  chartExpenseDonutTitle: string;
+  chartExpenseDonutEmpty: string;
+  chartAllExpenses: string;
+  chartDebtFlowTitle: string;
+  chartDebtIssued: string;
+  chartDebtReturned: string;
+  chartDebtNoData: string;
+  chartDebtGrowing: (amount: string) => string;
+  chartDebtShrinking: (amount: string) => string;
+  chartDebtBalanced: string;
+  chartPaymentMixTitle: string;
+  chartBestDaysTitle: string;
+  chartBestDaysSubtitle: string;
+  chartBestDayBadge: (day: string) => string;
 
   // Settings
   settingsTitle: string;
@@ -787,18 +833,64 @@ export const translations: Record<Language, TranslationDict> = {
     reportsTitle: 'Ҳисоботи молиявӣ',
     reportsPeriod7: '7 рӯз',
     reportsPeriod30: '30 рӯз',
+    reportsPeriod180: '6 моҳ',
     reportsBusinessBalance: 'Тавозуни тиҷорат',
     reportsNetProfit: 'Фоидаи соф',
     reportsCustomersOweUs: 'Мизоҷон қарздоранд',
     reportsWeOweSuppliers: 'Мо ба таъминкунандагон',
     reportsNetDebtPosition: 'Фарқияти қарзҳо',
-    reportsChartTitle: 'Даромад ва хароҷот (7 рӯзи охир)',
-    reportsChartSubtitle: 'Муқоисаи рӯзонаи хазина',
-    reportsChartNoData: 'Барои 7 рӯзи охир сабтҳои хазина нестанд',
+    reportsChartTitle: 'Даромад ва хароҷот',
+    reportsChartSubtitle: 'Муқоисаи хазина',
+    reportsChartNoData: 'Барои ин давра сабтҳои хазина нестанд',
     reportsTopDebtorsTitle: 'Топ-5 қарздорони калон',
     reportsTopDebtorsEmpty: 'Айни ҳол мизоҷони қарздор нестанд',
     reportsExportBtn: 'Экспорти ҳисоботи пурра (CSV)',
     reportsExportDone: 'Ҳисоботи пурра боргирӣ шуд',
+
+    // v8 KPI Carousels & 4 SVG Charts
+    carouselDotAria: (index, total) => `Корти ${index} аз ${total}`,
+    kpiRiskTitle: 'Хатар ва мӯҳлатгузашта',
+    kpiOverdueCount: (n) => `Мӯҳлат гузашт: ${n} нафар`,
+    kpiDueTodaySum: (amount) => `Имрӯз мунтазирем: ${amount}`,
+    kpiDebtFlow30Title: 'Гардиши қарз (30 рӯз)',
+    kpiReturnedLabel: 'Баргардонданд',
+    kpiIssuedLabel: 'Додем',
+    kpiReturnRate: (pct) => `Бозгашт: ${pct}%`,
+    kpiCashProfitTitle: 'Фоидаи соф',
+    kpiCashVsQrTitle: 'Нақд ва QR / Корт',
+    kpiDayPaceTitle: 'Суръати имрӯз',
+    kpiTodayOpsCount: (n) => `Амалиёт имрӯз: ${n}`,
+    kpiVsYesterday: (delta) => `${delta} нисбат ба дирӯз`,
+    kpiNoYesterdayData: 'Дирӯз даромад набуд',
+    kpiSuppliersDueSoon: (amount) => `Пардохти наздик: ${amount}`,
+    kpiProcurementMonthTitle: 'Харид дар 30 рӯз',
+    kpiPaidSuppliers30d: 'Ба таъминкунандагон пардохт шуд',
+    kpiShoppingListItems: (n) => `Дар рӯйхати бозор: ${n} номгӯй`,
+    kpiBusinessHealthTitle: 'Вазъи тиҷорат',
+    kpiBusinessHealthFormula: 'Фоида + Ба мо қарздоранд − Мо қарздорем',
+    kpiPeriodCompareTitle: 'Муқоисаи давраҳо',
+    kpiRevenueChange: 'Даромад',
+    kpiExpenseChange: 'Хароҷот',
+    kpiVsPrevPeriod: 'нисбат ба давраи пеш',
+    kpiNoPrevData: 'Маълумот нест',
+    chartCashFlowTitle: 'Даромад ва хароҷот',
+    chartAvgIncome: (amount) => `Миёна: ${amount}`,
+    chartNetShort: 'Соф',
+    chartTapHint: 'Барои тафсилот ба сутун пахш кунед',
+    chartExpenseDonutTitle: 'Пул ба куҷо меравад',
+    chartExpenseDonutEmpty: 'Дар ин давра хароҷот нест',
+    chartAllExpenses: 'Ҳама хароҷот',
+    chartDebtFlowTitle: 'Қарзҳо: Додем ва Баргардонданд',
+    chartDebtIssued: 'Ба қарз додем',
+    chartDebtReturned: 'Баргардонданд',
+    chartDebtNoData: 'Дар ин давра амалиёти қарзӣ нест',
+    chartDebtGrowing: (amount) => `Қарзҳо меафзоянд (+${amount} дар ин давра)`,
+    chartDebtShrinking: (amount) => `Қарзҳо кам мешаванд (−${amount})`,
+    chartDebtBalanced: 'Тавозуни қарзҳо бе тағйир аст',
+    chartPaymentMixTitle: 'Нақд ва QR / Корт',
+    chartBestDaysTitle: 'Беҳтарин рӯзҳои ҳафта',
+    chartBestDaysSubtitle: 'Даромади миёна дар 30 рӯзи охир',
+    chartBestDayBadge: (day) => `Қавитарин: ${day}`,
 
     // Settings
     settingsTitle: 'Танзимот',
@@ -1345,18 +1437,64 @@ export const translations: Record<Language, TranslationDict> = {
     reportsTitle: 'Финансовый отчет',
     reportsPeriod7: '7 дней',
     reportsPeriod30: '30 дней',
+    reportsPeriod180: '6 мес',
     reportsBusinessBalance: 'Баланс бизнеса',
     reportsNetProfit: 'Чистая прибыль',
     reportsCustomersOweUs: 'Нам должны клиенты',
     reportsWeOweSuppliers: 'Мы должны поставщикам',
     reportsNetDebtPosition: 'Чистая позиция долгов',
-    reportsChartTitle: 'Приход и расход по дням (7 дней)',
-    reportsChartSubtitle: 'Ежедневная динамика кассы',
-    reportsChartNoData: 'За последние 7 дней операций в кассе нет',
+    reportsChartTitle: 'Приход и расход',
+    reportsChartSubtitle: 'Динамика кассы',
+    reportsChartNoData: 'За выбранный период операций в кассе нет',
     reportsTopDebtorsTitle: 'Топ-5 крупных должников',
     reportsTopDebtorsEmpty: 'Активных должников сейчас нет',
     reportsExportBtn: 'Экспорт полного отчета (CSV)',
     reportsExportDone: 'Полный отчет скачан',
+
+    // v8 KPI Carousels & 4 SVG Charts
+    carouselDotAria: (index, total) => `Карточка ${index} из ${total}`,
+    kpiRiskTitle: 'Риск и просрочки',
+    kpiOverdueCount: (n) => `Просрочено: ${n} чел.`,
+    kpiDueTodaySum: (amount) => `Сегодня ждут: ${amount}`,
+    kpiDebtFlow30Title: 'Движение за 30 дней',
+    kpiReturnedLabel: 'Вернули',
+    kpiIssuedLabel: 'Выдали',
+    kpiReturnRate: (pct) => `Возврат: ${pct}%`,
+    kpiCashProfitTitle: 'Чистая прибыль',
+    kpiCashVsQrTitle: 'Наличные vs QR / Карта',
+    kpiDayPaceTitle: 'Темп дня',
+    kpiTodayOpsCount: (n) => `Операций сегодня: ${n}`,
+    kpiVsYesterday: (delta) => `${delta} к вчера`,
+    kpiNoYesterdayData: 'Нет данных за вчера',
+    kpiSuppliersDueSoon: (amount) => `К оплате скоро: ${amount}`,
+    kpiProcurementMonthTitle: 'Закупки за месяц',
+    kpiPaidSuppliers30d: 'Оплачено поставщикам за 30 дн.',
+    kpiShoppingListItems: (n) => `В списке на базар: ${n} поз.`,
+    kpiBusinessHealthTitle: 'Здоровье бизнеса',
+    kpiBusinessHealthFormula: 'Прибыль + Нам должны − Мы должны',
+    kpiPeriodCompareTitle: 'Сравнение периодов',
+    kpiRevenueChange: 'Выручка',
+    kpiExpenseChange: 'Расходы',
+    kpiVsPrevPeriod: 'к пред. периоду',
+    kpiNoPrevData: 'Нет данных',
+    chartCashFlowTitle: 'Приход и расход',
+    chartAvgIncome: (amount) => `Среднее: ${amount}`,
+    chartNetShort: 'Чистыми',
+    chartTapHint: 'Нажмите на столбик для деталей',
+    chartExpenseDonutTitle: 'Куда уходят деньги',
+    chartExpenseDonutEmpty: 'Расходов за выбранный период нет',
+    chartAllExpenses: 'Все расходы',
+    chartDebtFlowTitle: 'Долги: Выдали vs Вернули',
+    chartDebtIssued: 'Выдано в долг',
+    chartDebtReturned: 'Вернули долг',
+    chartDebtNoData: 'Операций по долгам за период нет',
+    chartDebtGrowing: (amount) => `Долги растут (+${amount} за период)`,
+    chartDebtShrinking: (amount) => `Долги сокращаются (−${amount})`,
+    chartDebtBalanced: 'Баланс долгов без изменений',
+    chartPaymentMixTitle: 'Наличные vs QR',
+    chartBestDaysTitle: 'Лучшие дни недели',
+    chartBestDaysSubtitle: 'Средняя выручка за 30 дней',
+    chartBestDayBadge: (day) => `Лидер: ${day}`,
 
     // Settings
     settingsTitle: 'Настройки',

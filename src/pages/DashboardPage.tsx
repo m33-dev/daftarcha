@@ -7,29 +7,35 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  Flame,
   Mic,
   Plus,
+  RefreshCw,
   Search,
   Users,
   X,
 } from 'lucide-react';
+import { KpiCarousel } from '../components/KpiCarousel';
 import { ShopHeader } from '../components/ShopHeader';
 import { useSecurity } from '../context/SecurityContext';
 import { useScrollDirection } from '../hooks/useScrollDirection';
 import { formatShortDate, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact } from '../lib/telegram';
-import type { Customer, CustomerFilter, Language, Shop } from '../types';
+import type { Customer, CustomerFilter, Language, Shop, Transaction } from '../types';
+import { computeDebt30DayStats } from '../utils/analytics';
 import {
   formatDueDateLabel,
   isCustomerDueTodayOrPast,
   isCustomerOverdue,
   isOverCreditLimit,
+  toLocalDateString,
 } from '../utils/finance';
 import { formatTajikPhone } from '../utils/whatsapp';
 
 interface DashboardPageProps {
   shop: Shop;
   customers: Customer[];
+  allTransactions: Transaction[];
   language: Language;
   onSelectCustomer: (customerId: string) => void;
   onOpenAllCustomers: (initialFilter?: CustomerFilter) => void;
@@ -52,6 +58,7 @@ function getInitials(name: string): string {
 export function DashboardPage({
   shop,
   customers,
+  allTransactions,
   language,
   onSelectCustomer,
   onOpenAllCustomers,
@@ -73,6 +80,9 @@ export function DashboardPage({
     let activeDebtors = 0;
     let dueTodayCount = 0;
     let dueTodaySum = 0;
+    let overdueCount = 0;
+    let overdueSum = 0;
+    const todayStr = toLocalDateString();
 
     for (const c of customers) {
       if (c.balance > 0) {
@@ -82,6 +92,11 @@ export function DashboardPage({
           dueTodayCount += 1;
           dueTodaySum += c.balance;
         }
+        const isPastDueDate = Boolean(c.due_date && c.due_date < todayStr);
+        if (isPastDueDate || isCustomerOverdue(c)) {
+          overdueCount += 1;
+          overdueSum += c.balance;
+        }
       }
     }
     return {
@@ -89,9 +104,13 @@ export function DashboardPage({
       activeDebtors,
       dueTodayCount,
       dueTodaySum: Math.round(dueTodaySum * 100) / 100,
+      overdueCount,
+      overdueSum: Math.round(overdueSum * 100) / 100,
       totalCount: customers.length,
     };
   }, [customers]);
+
+  const debt30d = useMemo(() => computeDebt30DayStats(allTransactions), [allTransactions]);
 
   const isSearching = searchQuery.trim().length > 0;
   const isDueTodayActive = onlyDueToday && stats.dueTodayCount > 0;
@@ -119,6 +138,94 @@ export function DashboardPage({
     return customers.slice(0, DASHBOARD_RECENT_LIMIT);
   }, [customers, searchQuery, isDueTodayActive]);
 
+  const kpiSlides = useMemo(
+    () => [
+      {
+        id: 'total-debt',
+        content: (
+          <div className="hero-kpi flex min-h-[156px] flex-col justify-between rounded-3xl p-5">
+            <div>
+              <p className="text-sm font-medium text-white/85">{t.kpiTotalDebtLabel}</p>
+              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+                {hideSummaryAmounts ? t.maskedAmount : formatSomoni(stats.totalDebt, language)}
+              </p>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white">
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                {t.kpiActiveDebtors(stats.activeDebtors)}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-black/18 px-3 py-1.5 text-xs font-medium text-white/90">
+                {t.kpiTotalCustomers(stats.totalCount)}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'overdue-risk',
+        content: (
+          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-rose-600 via-red-700 to-rose-950 p-5 text-white shadow-lg">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-sm font-medium text-rose-100">
+                <Flame className="h-4 w-4" aria-hidden="true" />
+                {t.kpiRiskTitle}
+              </p>
+              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+                {hideSummaryAmounts ? t.maskedAmount : formatSomoni(stats.overdueSum, language)}
+              </p>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white">
+                {t.kpiOverdueCount(stats.overdueCount)}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-black/20 px-3 py-1.5 text-xs font-medium text-rose-50 tabular-nums">
+                {t.kpiDueTodaySum(
+                  hideSummaryAmounts
+                    ? t.maskedAmount
+                    : formatSomoni(stats.dueTodaySum, language),
+                )}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'debt-30d',
+        content: (
+          <div className="flex min-h-[156px] flex-col justify-between rounded-3xl bg-gradient-to-br from-emerald-600 via-teal-700 to-emerald-950 p-5 text-white shadow-lg">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-100">
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                {t.kpiDebtFlow30Title}
+              </p>
+              <div className="mt-1.5 flex items-baseline gap-2.5">
+                <p className="text-3xl font-extrabold tracking-tight tabular-nums">
+                  {hideSummaryAmounts
+                    ? t.maskedAmount
+                    : formatSomoni(debt30d.returned, language)}
+                </p>
+                <span className="text-xs font-semibold text-emerald-100/90">
+                  {t.kpiReturnedLabel}
+                </span>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white tabular-nums">
+                {t.kpiIssuedLabel}:{' '}
+                {hideSummaryAmounts ? t.maskedAmount : formatSomoni(debt30d.issued, language)}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-black/20 px-3 py-1.5 text-xs font-semibold text-emerald-50 tabular-nums">
+                {hideSummaryAmounts ? '••%' : t.kpiReturnRate(debt30d.returnRatePct)}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+    ],
+    [t, hideSummaryAmounts, stats, debt30d, language],
+  );
+
   return (
     <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-36 safe-top">
       <ShopHeader
@@ -129,22 +236,8 @@ export function DashboardPage({
         onRequestUnlockOwner={onRequestUnlockOwner}
       />
 
-      {/* Hero KPI Card */}
-      <section aria-label={t.kpiTotalDebtLabel} className="hero-kpi mb-3.5 rounded-3xl p-5">
-        <p className="text-sm font-medium text-white/85">{t.kpiTotalDebtLabel}</p>
-        <p className="mt-1 text-4xl font-extrabold tracking-tight tabular-nums">
-          {hideSummaryAmounts ? t.maskedAmount : formatSomoni(stats.totalDebt, language)}
-        </p>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white">
-            <Users className="h-3.5 w-3.5" aria-hidden="true" />
-            {t.kpiActiveDebtors(stats.activeDebtors)}
-          </span>
-          <span className="inline-flex items-center rounded-full bg-black/18 px-3 py-1.5 text-xs font-medium text-white/90">
-            {t.kpiTotalCustomers(stats.totalCount)}
-          </span>
-        </div>
-      </section>
+      {/* Swipeable 3-Card KPI Carousel */}
+      <KpiCarousel slides={kpiSlides} language={language} ariaLabel={t.kpiTotalDebtLabel} />
 
       {/* Due Today Reminder Banner ("Сегодня должны вернуть") */}
       {stats.dueTodayCount > 0 && (
