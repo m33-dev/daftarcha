@@ -358,6 +358,56 @@ export function useDaftarcha() {
     [shop, language, showToast],
   );
 
+  const toggleCustomerShare = useCallback(
+    async (customerId: string, enabled: boolean): Promise<Customer | null> => {
+      if (!shop) return null;
+      setIsSaving(true);
+      try {
+        const updated = await storage.updateCustomer(shop.id, customerId, {
+          is_share_enabled: enabled,
+        });
+        setCustomers((prev) => prev.map((c) => (c.id === customerId ? updated : c)));
+        triggerHapticNotification('success');
+        showToast(
+          enabled
+            ? translations[language].shareLinkEnabledToast
+            : translations[language].shareLinkDisabledToast,
+        );
+        return updated;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return null;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  const regenerateCustomerShareLink = useCallback(
+    async (customerId: string): Promise<Customer | null> => {
+      if (!shop) return null;
+      setIsSaving(true);
+      try {
+        const updated = await storage.rotateCustomerShareToken(shop.id, customerId);
+        setCustomers((prev) => prev.map((c) => (c.id === customerId ? updated : c)));
+        triggerHapticNotification('success');
+        showToast(translations[language].shareLinkRotatedToast);
+        return updated;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return null;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
   const removeCustomer = useCallback(
     async (customerId: string): Promise<boolean> => {
       if (!shop) return false;
@@ -835,6 +885,8 @@ export function useDaftarcha() {
     loadCustomerTransactions,
     addCustomer,
     editCustomer,
+    toggleCustomerShare,
+    regenerateCustomerShareLink,
     removeCustomer,
     recordTransaction,
     removeTransaction,

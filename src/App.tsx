@@ -10,6 +10,7 @@ import { QuickQrModal } from './components/QuickQrModal';
 import { SupplierTransactionModal } from './components/SupplierTransactionModal';
 import { Toast } from './components/Toast';
 import { TransactionModal } from './components/TransactionModal';
+import { VoiceInputModal, type ConfirmedVoiceAction } from './components/VoiceInputModal';
 import { useSecurity } from './context/SecurityContext';
 import { useDaftarcha } from './hooks/useDaftarcha';
 import { translations } from './i18n/translations';
@@ -24,6 +25,7 @@ import { CustomerDetailPage } from './pages/CustomerDetailPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { ProcurementPage } from './pages/ProcurementPage';
+import { PublicCustomerCabinet } from './pages/PublicCustomerCabinet';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SupplierDetailPage } from './pages/SupplierDetailPage';
@@ -50,7 +52,68 @@ function isMainTab(screen: ScreenName): screen is MainTab {
   );
 }
 
+function getPublicTokenFromUrl(): string | null {
+  try {
+    const pathMatch = window.location.pathname.match(/^\/c\/([^/?#]+)\/?$/);
+    if (pathMatch?.[1]) {
+      return decodeURIComponent(pathMatch[1]).trim() || null;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const queryToken = params.get('c')?.trim();
+    return queryToken || null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
+  const [publicToken, setPublicToken] = useState<string | null>(() => getPublicTokenFromUrl());
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setPublicToken(getPublicTokenFromUrl());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const handleOpenPublicPreview = useCallback((token: string) => {
+    const clean = token.trim();
+    if (!clean) return;
+    try {
+      window.history.pushState({}, '', `/c/${encodeURIComponent(clean)}`);
+    } catch {
+      // ignore restricted history environments
+    }
+    setPublicToken(clean);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const handleExitPublicCabinet = useCallback(() => {
+    try {
+      window.history.pushState({}, '', '/');
+    } catch {
+      // ignore restricted history environments
+    }
+    setPublicToken(null);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  // Intercept /c/:token (and ?c=token) BEFORE Telegram Auth, Onboarding, PIN lock, and BottomNav
+  if (publicToken) {
+    return (
+      <PublicCustomerCabinet token={publicToken} onExitToApp={handleExitPublicCabinet} />
+    );
+  }
+
+  return <MainShopApp onOpenPublicPreview={handleOpenPublicPreview} />;
+}
+
+interface MainShopAppProps {
+  onOpenPublicPreview: (token: string) => void;
+}
+
+function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
   const {
     shop,
     customers,
@@ -78,6 +141,8 @@ export default function App() {
     addCustomer,
     editCustomer,
     removeCustomer,
+    toggleCustomerShare,
+    regenerateCustomerShareLink,
     recordTransaction,
     removeTransaction,
     recordCashEntry,
@@ -132,6 +197,7 @@ export default function App() {
   }>({ open: false, mode: 'unlock' });
 
   const [quickQrOpen, setQuickQrOpen] = useState(false);
+  const [voiceModalOpen, setVoiceModalOpen] = useState(false);
 
   const t = translations[language];
 
@@ -148,6 +214,10 @@ export default function App() {
     : undefined;
 
   const handleBackNavigation = useCallback(() => {
+    if (voiceModalOpen) {
+      setVoiceModalOpen(false);
+      return;
+    }
     if (quickQrOpen) {
       setQuickQrOpen(false);
       return;
@@ -182,6 +252,7 @@ export default function App() {
     setSelectedCustomerId(null);
     setSelectedSupplierId(null);
   }, [
+    voiceModalOpen,
     quickQrOpen,
     pinModalState.open,
     txModalState.open,
@@ -195,6 +266,7 @@ export default function App() {
   const showTelegramBack =
     Boolean(shop) &&
     (!isMainTab(screen) ||
+      voiceModalOpen ||
       quickQrOpen ||
       pinModalState.open ||
       txModalState.open ||
@@ -206,6 +278,37 @@ export default function App() {
   useEffect(() => {
     return syncTelegramBackButton(showTelegramBack, handleBackNavigation);
   }, [showTelegramBack, handleBackNavigation]);
+
+  const handleConfirmVoiceAction = async (action: ConfirmedVoiceAction): Promise<boolean> => {
+    if (action.kind === 'cash_income' || action.kind === 'cash_expense') {
+      return recordCashEntry({
+        type: action.kind === 'cash_income' ? 'income' : 'expense',
+        payment_method: action.paymentMethod,
+        category: action.category,
+        amount: action.amount,
+        comment: action.comment,
+      });
+    }
+
+    if (action.kind === 'debt' || action.kind === 'payment') {
+      if (action.customerId) {
+        return recordTransaction(action.customerId, action.kind, action.amount, action.comment);
+      }
+
+      if (action.newCustomerName) {
+        const created = await addCustomer({
+          name: action.newCustomerName,
+          phone: '',
+          notes: '',
+          initialDebt: 0,
+        });
+        if (!created) return false;
+        return recordTransaction(created.id, action.kind, action.amount, action.comment);
+      }
+    }
+
+    return false;
+  };
 
   const handleSelectTab = (tab: MainTab) => {
     setScreen(tab);
@@ -420,6 +523,7 @@ export default function App() {
             setEditingCustomer(null);
             setCustomerModalOpen(true);
           }}
+          onOpenVoiceInput={() => setVoiceModalOpen(true)}
           onOpenQuickQr={() => setQuickQrOpen(true)}
           onOpenSettings={handleOpenSettings}
           onRequestUnlockOwner={handleRequestUnlockOwner}
@@ -434,6 +538,7 @@ export default function App() {
           isSaving={isSaving}
           onOpenAddEntry={(type) => setCashModalState({ open: true, type })}
           onDeleteEntry={removeCashEntry}
+          onOpenVoiceInput={() => setVoiceModalOpen(true)}
           onOpenQuickQr={() => setQuickQrOpen(true)}
           onOpenSettings={handleOpenSettings}
           onRequestUnlockOwner={handleRequestUnlockOwner}
@@ -497,6 +602,13 @@ export default function App() {
           }}
           onDeleteCustomer={removeCustomer}
           onDeleteTransaction={removeTransaction}
+          onToggleCustomerShare={async (customerId, enabled) =>
+            Boolean(await toggleCustomerShare(customerId, enabled))
+          }
+          onRotateShareToken={async (customerId) =>
+            Boolean(await regenerateCustomerShareLink(customerId))
+          }
+          onPreviewPublicCabinet={onOpenPublicPreview}
           onCopySuccess={showToast}
         />
       )}
@@ -620,6 +732,15 @@ export default function App() {
         lang={language}
         onClose={() => setQuickQrOpen(false)}
         onNotify={showToast}
+      />
+
+      <VoiceInputModal
+        open={voiceModalOpen}
+        customers={customers}
+        lang={language}
+        isSaving={isSaving}
+        onClose={() => setVoiceModalOpen(false)}
+        onConfirm={handleConfirmVoiceAction}
       />
 
       <Toast message={toastMessage} />

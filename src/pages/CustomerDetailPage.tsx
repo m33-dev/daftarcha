@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Link2,
   MessageCircle,
   Pencil,
   Phone,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ReceiptModal } from '../components/ReceiptModal';
+import { ShareLinkModal } from '../components/ShareLinkModal';
 import { useSecurity } from '../context/SecurityContext';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
 import { openExternalUrl, triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
@@ -48,6 +50,9 @@ interface CustomerDetailPageProps {
   onEditCustomer: (customer: Customer) => void;
   onDeleteCustomer: (customerId: string) => Promise<boolean>;
   onDeleteTransaction: (customerId: string, transactionId: string) => Promise<boolean>;
+  onToggleCustomerShare: (customerId: string, enabled: boolean) => Promise<boolean>;
+  onRotateShareToken: (customerId: string) => Promise<boolean>;
+  onPreviewPublicCabinet: (token: string) => void;
   onCopySuccess: (message: string) => void;
 }
 
@@ -88,6 +93,9 @@ export function CustomerDetailPage({
   onEditCustomer,
   onDeleteCustomer,
   onDeleteTransaction,
+  onToggleCustomerShare,
+  onRotateShareToken,
+  onPreviewPublicCabinet,
   onCopySuccess,
 }: CustomerDetailPageProps) {
   const t = translations[language];
@@ -95,6 +103,7 @@ export function CustomerDetailPage({
   const [txToDelete, setTxToDelete] = useState<Transaction | null>(null);
   const [confirmDeleteCustomer, setConfirmDeleteCustomer] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [shareLinkOpen, setShareLinkOpen] = useState(false);
   const [justCopied, setJustCopied] = useState(false);
 
   const customerId = customer?.id;
@@ -315,18 +324,32 @@ export function CustomerDetailPage({
             <span>{t.btnRemindWhatsApp}</span>
           </button>
 
-          {/* Branded PNG Receipt Generator Button */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHapticImpact('light');
-              setReceiptOpen(true);
-            }}
-            className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border border-[var(--color-accent)]/35 bg-[var(--color-accent-soft)] px-4 text-sm font-bold text-[var(--color-accent)] transition-all hover:brightness-95 active:scale-[0.98]"
-          >
-            <Receipt className="h-5 w-5" aria-hidden="true" />
-            <span>{t.btnSendReceipt}</span>
-          </button>
+          {/* Branded PNG Receipt & Read-Only Client Link Buttons */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticImpact('light');
+                setReceiptOpen(true);
+              }}
+              className="inline-flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl border border-[var(--color-accent)]/35 bg-[var(--color-accent-soft)] px-3 text-xs font-bold text-[var(--color-accent)] transition-all hover:brightness-95 active:scale-[0.98] sm:text-sm"
+            >
+              <Receipt className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+              <span>{t.btnSendReceipt}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticImpact('light');
+                setShareLinkOpen(true);
+              }}
+              className="inline-flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] transition-all hover:bg-[var(--surface-subtle)] active:scale-[0.98] sm:text-sm"
+            >
+              <Link2 className="h-4.5 w-4.5 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+              <span>{t.btnCustomerShareLink}</span>
+            </button>
+          </div>
 
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -472,6 +495,21 @@ export function CustomerDetailPage({
         transactions={transactions}
         lang={language}
         onClose={() => setReceiptOpen(false)}
+        onNotify={onCopySuccess}
+      />
+
+      {/* Read-Only Client Cabinet Link Modal */}
+      <ShareLinkModal
+        open={shareLinkOpen}
+        shop={shop}
+        customer={customer}
+        lang={language}
+        isSaving={isSaving}
+        isSeller={isSeller}
+        onClose={() => setShareLinkOpen(false)}
+        onToggleShare={onToggleCustomerShare}
+        onRotateToken={onRotateShareToken}
+        onOpenPreview={onPreviewPublicCabinet}
         onNotify={onCopySuccess}
       />
 

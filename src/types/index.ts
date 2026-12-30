@@ -68,6 +68,8 @@ export interface Customer {
   credit_limit: number | null;
   due_date: string | null;
   notes: string;
+  share_token: string | null;
+  is_share_enabled: boolean;
   updated_at: string;
   created_at: string;
   /** Computed from transactions: latest payment ISO date, or null if never paid */
@@ -104,6 +106,51 @@ export interface UpdateCustomerInput {
   notes?: string;
   credit_limit?: number | null;
   due_date?: string | null;
+  is_share_enabled?: boolean;
+}
+
+export type VoiceIntent = 'debt' | 'payment' | 'cash_income' | 'cash_expense' | 'unknown';
+
+export interface ParsedVoiceResult {
+  transcript: string;
+  intent: VoiceIntent;
+  matched_customer_id: string | null;
+  customer_name: string | null;
+  amount: number | null;
+  payment_method: PaymentMethod;
+  comment: string;
+  usedFallback?: boolean;
+}
+
+export interface PublicCabinetShop {
+  name: string;
+  phone?: string | null;
+  language: Language;
+  payment_bank?: PaymentBank | null;
+  payment_phone?: string | null;
+  payment_card?: string | null;
+  payment_qr_image?: string | null;
+}
+
+export interface PublicCabinetCustomer {
+  name: string;
+  balance: number;
+  due_date: string | null;
+  updated_at: string;
+}
+
+export interface PublicCabinetTransaction {
+  id: string;
+  type: TransactionType;
+  amount: number;
+  comment: string;
+  created_at: string;
+}
+
+export interface PublicCabinetData {
+  shop: PublicCabinetShop;
+  customer: PublicCabinetCustomer;
+  transactions: PublicCabinetTransaction[];
 }
 
 export interface CreateTransactionInput {

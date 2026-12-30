@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  Mic,
   Plus,
   Search,
   Users,
@@ -30,6 +31,7 @@ interface DashboardPageProps {
   language: Language;
   onSelectCustomer: (customerId: string) => void;
   onOpenAddCustomer: () => void;
+  onOpenVoiceInput?: () => void;
   onOpenQuickQr?: () => void;
   onOpenSettings: () => void;
   onRequestUnlockOwner?: () => void;
@@ -48,6 +50,7 @@ export function DashboardPage({
   language,
   onSelectCustomer,
   onOpenAddCustomer,
+  onOpenVoiceInput,
   onOpenQuickQr,
   onOpenSettings,
   onRequestUnlockOwner,
@@ -397,12 +400,26 @@ export function DashboardPage({
         )}
       </main>
 
-      {/* Floating Action Button positioned clear of BottomNav */}
+      {/* Floating Action Buttons positioned clear of BottomNav */}
       <div
         className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
         style={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' }}
       >
-        <div className="flex w-full max-w-lg justify-end">
+        <div className="flex w-full max-w-lg items-center justify-end gap-2.5">
+          {onOpenVoiceInput && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticImpact('medium');
+                onOpenVoiceInput();
+              }}
+              aria-label={t.voiceButtonAria}
+              title={t.voiceButtonAria}
+              className="pointer-events-auto inline-flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--color-accent)] shadow-lg transition-all hover:bg-[var(--color-accent-soft)] active:scale-95"
+            >
+              <Mic className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

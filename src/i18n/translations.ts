@@ -397,6 +397,68 @@ export interface TranslationDict {
   quickQrCopyCardBtn: string;
   quickQrCopiedToast: string;
 
+  // v5.0: AI Voice Input
+  voiceButtonAria: string;
+  voiceModalTitle: string;
+  voiceTapToStart: string;
+  voiceTapToStop: string;
+  voiceListeningHint: string;
+  voiceProcessingText: string;
+  voiceAutoStopHint: string;
+  voicePermissionDenied: string;
+  voiceNotSupported: string;
+  voiceEmptyRecording: string;
+  voiceServerUnavailable: string;
+  voiceDemoModeNotice: string;
+  voiceDemoTryExamplesLabel: string;
+  voiceDemoExamples: string[];
+  voiceTextFallbackLabel: string;
+  voiceTextFallbackPlaceholder: string;
+  voiceTextAnalyzeBtn: string;
+  voiceTranscriptLabel: string;
+  voiceConfirmSectionLabel: string;
+  voiceIntentLabel: string;
+  voiceIntentDebt: string;
+  voiceIntentPayment: string;
+  voiceIntentCashIncome: string;
+  voiceIntentCashExpense: string;
+  voiceCustomerLabel: string;
+  voiceCreateNewCustomerOption: (name: string) => string;
+  voiceSelectCustomerPlaceholder: string;
+  voiceNewCustomerNamePlaceholder: string;
+  voiceCustomerRequiredError: string;
+  voiceConfirmSaveBtn: string;
+  voiceRecordAgainBtn: string;
+  voiceUnknownIntentHint: string;
+
+  // v5.0: Public Customer Cabinet & Share Link
+  btnCustomerShareLink: string;
+  shareLinkModalTitle: string;
+  shareLinkModalHint: string;
+  shareLinkCopyBtn: string;
+  shareLinkCopiedToast: string;
+  shareLinkWhatsAppBtn: string;
+  shareLinkPreviewBtn: string;
+  shareLinkToggleLabel: string;
+  shareLinkToggleHint: string;
+  shareLinkRotateBtn: string;
+  shareLinkRotatedToast: string;
+  shareLinkEnabledToast: string;
+  shareLinkDisabledToast: string;
+  shareLinkDisabledWarning: string;
+  shareLinkWhatsAppText: (customerName: string, shopName: string, url: string) => string;
+  publicCabinetLoading: string;
+  publicCabinetNotFoundTitle: string;
+  publicCabinetNotFoundDesc: string;
+  publicCabinetBackToAppBtn: string;
+  publicCabinetLastUpdated: (dateStr: string) => string;
+  publicCabinetPaySectionTitle: string;
+  publicCabinetPayScanHint: string;
+  publicCabinetHistoryTitle: string;
+  publicCabinetHistoryEmpty: string;
+  publicCabinetFooterBrand: string;
+  publicCabinetFooterCta: string;
+
   // Reminders
   reminderDebtTemplate: (name: string, shop: string, amount: string) => string;
   reminderZeroTemplate: (name: string, shop: string) => string;
@@ -835,6 +897,71 @@ export const translations: Record<Language, TranslationDict> = {
     quickQrCopyCardBtn: 'Нусхаи корт',
     quickQrCopiedToast: 'Реквизит нусха шуд',
 
+    voiceButtonAria: 'Сабти овозӣ бо ИИ',
+    voiceModalTitle: 'Сабти овозӣ (ИИ)',
+    voiceTapToStart: 'Барои оғоз пахш кунед',
+    voiceTapToStop: 'Барои қатъ пахш кунед',
+    voiceListeningHint: 'Бигӯед: масалан «Фарҳод 45 сомонӣ қарз гирифт, нону равған»',
+    voiceProcessingText: 'ИИ садоро таҳлил мекунад...',
+    voiceAutoStopHint: 'Қатъи худкор пас аз 15 сония',
+    voicePermissionDenied: 'Дастрасӣ ба микрофон иҷозат дода нашуд. Иҷозатро дар танзимоти браузер фаъол кунед.',
+    voiceNotSupported: 'Ин браузер сабти микрофонро дастгирӣ намекунад. Метавонед бо матн санҷед.',
+    voiceEmptyRecording: 'Садо хеле кӯтоҳ буд. Лутфан, дубора кӯшиш кунед.',
+    voiceServerUnavailable: 'Сервери овозӣ дастрас нест — метавонед матн ё намунаҳоро истифода баред.',
+    voiceDemoModeNotice: 'Дар реҷаи Demo намунаҳои омода ё матни худро барои санҷиши таҳлили ИИ истифода баред:',
+    voiceDemoTryExamplesLabel: 'Ибораҳои намунавӣ (пахш кунед)',
+    voiceDemoExamples: [
+      'Фарҳод 45 сомонӣ қарз гирифт, нону равған',
+      'Мадина 100 сомонӣ қарзашро баргардонд',
+      'Касса приход 350 сомонӣ нақд',
+    ],
+    voiceTextFallbackLabel: 'Ё бо матн санҷед',
+    voiceTextFallbackPlaceholder: 'Масалан: Алишер 60 сомонӣ қарз гирифт, шакар',
+    voiceTextAnalyzeBtn: 'Таҳлил',
+    voiceTranscriptLabel: 'Матни шинохташуда',
+    voiceConfirmSectionLabel: 'Пеш аз нигоҳ доштан санҷед',
+    voiceIntentLabel: 'Навъи амалиёт',
+    voiceIntentDebt: 'Қарз',
+    voiceIntentPayment: 'Бозгашт',
+    voiceIntentCashIncome: 'Хазина +',
+    voiceIntentCashExpense: 'Хазина −',
+    voiceCustomerLabel: 'Мизоҷ',
+    voiceCreateNewCustomerOption: (name) => `+ Сохтани мизоҷи нав: ${name}`,
+    voiceSelectCustomerPlaceholder: 'Мизоҷро интихоб кунед...',
+    voiceNewCustomerNamePlaceholder: 'Номи мизоҷи нав',
+    voiceCustomerRequiredError: 'Лутфан, мизоҷро интихоб кунед ё номи нав нависед',
+    voiceConfirmSaveBtn: 'Тасдиқ ва нигоҳ доштан',
+    voiceRecordAgainBtn: 'Дубора сабт кардан',
+    voiceUnknownIntentHint: 'Навъи амалиёт дақиқ нашуд — онро дастӣ интихоб кунед.',
+
+    btnCustomerShareLink: 'Пайванд ба мизоҷ',
+    shareLinkModalTitle: 'Кабинети мизоҷ (бе сабти ном)',
+    shareLinkModalHint: 'Мизоҷ тавассути ин пайванд бақияи қарз, таърихи амалиёт ва QR-и мағозаро мебинад.',
+    shareLinkCopyBtn: 'Нусхаи пайванд',
+    shareLinkCopiedToast: 'Пайванд нусха шуд',
+    shareLinkWhatsAppBtn: 'Фиристодан ба WhatsApp',
+    shareLinkPreviewBtn: 'Кушодани пешнамоиш',
+    shareLinkToggleLabel: 'Дастрасӣ бо пайванд фаъол аст',
+    shareLinkToggleHint: 'Агар хомӯш кунед, пайванди ҷорӣ кушода намешавад',
+    shareLinkRotateBtn: 'Нав кардани пайванд (кӯҳна бекор мешавад)',
+    shareLinkRotatedToast: 'Пайванди нав сохта шуд',
+    shareLinkEnabledToast: 'Дастрасӣ бо пайванд фаъол шуд',
+    shareLinkDisabledToast: 'Дастрасӣ бо пайванд баста шуд',
+    shareLinkDisabledWarning: 'Дастрасӣ ҳоло хомӯш аст — мизоҷ саҳифаро дида наметавонад.',
+    shareLinkWhatsAppText: (customerName, shopName, url) =>
+      `Ассалому алайкум, ${customerName}! Ин пайванди шахсии шумо барои дидани бақия ва таърихи ҳисоб дар мағозаи «${shopName}» мебошад:\n${url}`,
+    publicCabinetLoading: 'Боркунии ҳисоб...',
+    publicCabinetNotFoundTitle: 'Пайванд ёфт нашуд ё баста шудааст',
+    publicCabinetNotFoundDesc: 'Эҳтимол соҳиби мағоза пайвандро нав кардааст ё дастрасиро хомӯш намудааст. Аз мағоза пайванди нав пурсед.',
+    publicCabinetBackToAppBtn: 'Кушодани Дафтарча',
+    publicCabinetLastUpdated: (dateStr) => `Охирин навсозӣ: ${dateStr}`,
+    publicCabinetPaySectionTitle: 'Пардохт бо интиқол ё QR',
+    publicCabinetPayScanHint: 'QR-ро скан кунед ё рақамро нусха гирифта интиқол диҳед',
+    publicCabinetHistoryTitle: 'Таърихи амалиётҳо',
+    publicCabinetHistoryEmpty: 'Ҳанӯз амалиёте сабт нашудааст',
+    publicCabinetFooterBrand: 'Ҳисоб дар Daftarcha пеш бурда мешавад',
+    publicCabinetFooterCta: 'Барои мағозаи худ санҷед',
+
     reminderDebtTemplate: (name, shop, amount) =>
       `Ассалому алайкум, ${name}! Аз мағозаи «${shop}» хотиррасон мекунем: бақияи қарзи шумо ${amount} сомонӣ мебошад. Ташаккур!`,
     reminderZeroTemplate: (name, shop) =>
@@ -1270,6 +1397,71 @@ export const translations: Record<Language, TranslationDict> = {
     quickQrCopyPhoneBtn: 'Копировать номер',
     quickQrCopyCardBtn: 'Копировать карту',
     quickQrCopiedToast: 'Реквизиты скопированы',
+
+    voiceButtonAria: 'Голосовой ввод через ИИ',
+    voiceModalTitle: 'Голосовой ввод (ИИ)',
+    voiceTapToStart: 'Нажмите для записи',
+    voiceTapToStop: 'Нажмите для остановки',
+    voiceListeningHint: 'Скажите, например: «Фарход 45 сомони в долг, хлеб и масло»',
+    voiceProcessingText: 'ИИ распознаёт речь...',
+    voiceAutoStopHint: 'Автостоп через 15 секунд',
+    voicePermissionDenied: 'Нет доступа к микрофону. Разрешите микрофон в настройках браузера.',
+    voiceNotSupported: 'Ваш браузер не поддерживает запись с микрофона. Можно проверить текстом.',
+    voiceEmptyRecording: 'Запись слишком короткая. Попробуйте ещё раз.',
+    voiceServerUnavailable: 'Голосовой сервер недоступен — используйте тестовые фразы или ввод текстом.',
+    voiceDemoModeNotice: 'В Demo Mode нажмите на готовую фразу или введите текст, чтобы протестировать распознавание ИИ:',
+    voiceDemoTryExamplesLabel: 'Тестовые фразы (нажмите)',
+    voiceDemoExamples: [
+      'Фарход 45 сомони взял в долг, хлеб и масло',
+      'Мадина вернула 100 сомони',
+      'Касса приход 350 сомони наличными',
+    ],
+    voiceTextFallbackLabel: 'Проверить текстом',
+    voiceTextFallbackPlaceholder: 'Например: Алишер 60 сомони в долг, сахар',
+    voiceTextAnalyzeBtn: 'Распознать',
+    voiceTranscriptLabel: 'Распознанный текст',
+    voiceConfirmSectionLabel: 'Проверьте перед сохранением',
+    voiceIntentLabel: 'Тип операции',
+    voiceIntentDebt: 'Долг',
+    voiceIntentPayment: 'Возврат',
+    voiceIntentCashIncome: 'Касса +',
+    voiceIntentCashExpense: 'Касса −',
+    voiceCustomerLabel: 'Клиент',
+    voiceCreateNewCustomerOption: (name) => `+ Создать нового клиента: ${name}`,
+    voiceSelectCustomerPlaceholder: 'Выберите клиента...',
+    voiceNewCustomerNamePlaceholder: 'Имя нового клиента',
+    voiceCustomerRequiredError: 'Выберите клиента или введите имя нового клиента',
+    voiceConfirmSaveBtn: 'Подтвердить и сохранить',
+    voiceRecordAgainBtn: 'Записать заново',
+    voiceUnknownIntentHint: 'Не удалось точно определить тип — выберите его вручную.',
+
+    btnCustomerShareLink: 'Ссылка клиенту',
+    shareLinkModalTitle: 'Мини-кабинет клиента',
+    shareLinkModalHint: 'По этой ссылке клиент без регистрации увидит свой баланс, историю операций и QR-код магазина.',
+    shareLinkCopyBtn: 'Копировать ссылку',
+    shareLinkCopiedToast: 'Ссылка скопирована',
+    shareLinkWhatsAppBtn: 'Отправить в WhatsApp',
+    shareLinkPreviewBtn: 'Открыть превью',
+    shareLinkToggleLabel: 'Доступ по ссылке включён',
+    shareLinkToggleHint: 'Если выключить, текущая ссылка перестанет открываться',
+    shareLinkRotateBtn: 'Обновить ссылку (старая перестанет работать)',
+    shareLinkRotatedToast: 'Ссылка обновлена',
+    shareLinkEnabledToast: 'Доступ по ссылке включён',
+    shareLinkDisabledToast: 'Доступ по ссылке отключён',
+    shareLinkDisabledWarning: 'Доступ сейчас отключён — клиент не сможет открыть страницу.',
+    shareLinkWhatsAppText: (customerName, shopName, url) =>
+      `Ассалому алайкум, ${customerName}! Ваша персональная ссылка для просмотра баланса и истории операций в магазине «${shopName}»:\n${url}`,
+    publicCabinetLoading: 'Загрузка счёта...',
+    publicCabinetNotFoundTitle: 'Ссылка не найдена или отключена',
+    publicCabinetNotFoundDesc: 'Возможно, владелец магазина обновил ссылку или закрыл доступ. Запросите актуальную ссылку в магазине.',
+    publicCabinetBackToAppBtn: 'Открыть Дафтарча',
+    publicCabinetLastUpdated: (dateStr) => `Обновлено: ${dateStr}`,
+    publicCabinetPaySectionTitle: 'Оплата переводом или по QR',
+    publicCabinetPayScanHint: 'Отсканируйте QR-код или скопируйте номер для перевода',
+    publicCabinetHistoryTitle: 'История операций',
+    publicCabinetHistoryEmpty: 'Операций пока нет',
+    publicCabinetFooterBrand: 'Учёт ведётся в Daftarcha',
+    publicCabinetFooterCta: 'Попробовать для своего магазина',
 
     reminderDebtTemplate: (name, shop, amount) =>
       `Ассалому алайкум, ${name}! Напоминаем из магазина «${shop}»: ваш текущий баланс составляет ${amount} сомони. Спасибо!`,

@@ -12,6 +12,7 @@ import type {
   Customer,
   Language,
   PaymentBank,
+  PublicCabinetData,
   Shop,
   ShoppingItem,
   Supplier,
@@ -39,6 +40,7 @@ interface DemoDatabase {
   v2Seeded?: boolean;
   v3Seeded?: boolean;
   v4Seeded?: boolean;
+  v5Seeded?: boolean;
 }
 
 export type OfflineQueueItem =
@@ -62,6 +64,21 @@ function makeId(): string {
     return crypto.randomUUID();
   }
   return `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+}
+
+export function generateShareToken(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(8);
+      crypto.getRandomValues(bytes);
+      return Array.from(bytes)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // fallback below
+  }
+  return `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 10)}`.slice(0, 16);
 }
 
 function hoursAgo(hours: number): string {
@@ -554,6 +571,8 @@ function seedDemoData(shop: Shop): DemoDatabase {
     balance: 485,
     credit_limit: 500,
     due_date: todayStr, // due today!
+    share_token: 'demo-1',
+    is_share_enabled: true,
     created_at: daysAgo(12),
     updated_at: hoursAgo(2),
   };
@@ -566,6 +585,8 @@ function seedDemoData(shop: Shop): DemoDatabase {
     balance: 1420,
     credit_limit: 1000,
     due_date: null,
+    share_token: 'demo-2',
+    is_share_enabled: true,
     created_at: daysAgo(24),
     updated_at: hoursAgo(6),
   };
@@ -578,6 +599,8 @@ function seedDemoData(shop: Shop): DemoDatabase {
     balance: 290,
     credit_limit: 400,
     due_date: null,
+    share_token: 'demo-3',
+    is_share_enabled: true,
     created_at: daysAgo(25),
     updated_at: daysAgo(1, -2),
   };
@@ -590,6 +613,8 @@ function seedDemoData(shop: Shop): DemoDatabase {
     balance: 125,
     credit_limit: null,
     due_date: todayStr, // due today!
+    share_token: 'demo-4',
+    is_share_enabled: true,
     created_at: daysAgo(7),
     updated_at: daysAgo(2, 1),
   };
@@ -602,6 +627,8 @@ function seedDemoData(shop: Shop): DemoDatabase {
     balance: 0,
     credit_limit: 300,
     due_date: null,
+    share_token: 'demo-5',
+    is_share_enabled: true,
     created_at: daysAgo(14),
     updated_at: daysAgo(3, 3),
   };
@@ -729,6 +756,7 @@ function seedDemoData(shop: Shop): DemoDatabase {
     v2Seeded: true,
     v3Seeded: true,
     v4Seeded: true,
+    v5Seeded: true,
   };
 }
 
@@ -761,10 +789,16 @@ function readDemoDb(): DemoDatabase {
           }
         : null,
       customers: Array.isArray(parsed.customers)
-        ? parsed.customers.map((c) => ({
+        ? parsed.customers.map((c, idx) => ({
             ...c,
             credit_limit: c.credit_limit ?? null,
             due_date: c.due_date ?? null,
+            share_token:
+              typeof c.share_token === 'string' && c.share_token.trim()
+                ? c.share_token.trim()
+                : `demo-${idx + 1}`,
+            is_share_enabled:
+              typeof c.is_share_enabled === 'boolean' ? c.is_share_enabled : true,
           }))
         : [],
       transactions: Array.isArray(parsed.transactions)
@@ -782,6 +816,7 @@ function readDemoDb(): DemoDatabase {
       v2Seeded: parsed.v2Seeded,
       v3Seeded: parsed.v3Seeded,
       v4Seeded: parsed.v4Seeded,
+      v5Seeded: parsed.v5Seeded,
     };
 
     let mutated = false;
@@ -818,6 +853,12 @@ function readDemoDb(): DemoDatabase {
         db.shop.include_payment_in_receipt = true;
       }
       db.v4Seeded = true;
+      mutated = true;
+    }
+
+    // Upgrade existing v4 Demo users so every customer has a persisted share_token
+    if (db.shop && !db.v5Seeded) {
+      db.v5Seeded = true;
       mutated = true;
     }
 
@@ -908,6 +949,12 @@ function normalizeCustomerRow(row: Record<string, unknown>): Customer {
         : roundMoney(Number(rawLimit)),
     due_date: row.due_date ? String(row.due_date).slice(0, 10) : null,
     notes: String(row.notes ?? ''),
+    share_token:
+      typeof row.share_token === 'string' && row.share_token.trim()
+        ? row.share_token.trim()
+        : null,
+    is_share_enabled:
+      typeof row.is_share_enabled === 'boolean' ? row.is_share_enabled : true,
     updated_at: String(row.updated_at ?? new Date().toISOString()),
     created_at: String(row.created_at ?? new Date().toISOString()),
   };
@@ -1217,6 +1264,8 @@ export async function createCustomer(
       credit_limit: creditLimit,
       due_date: input.due_date ?? null,
       notes,
+      share_token: generateShareToken(),
+      is_share_enabled: true,
       created_at: now,
       updated_at: now,
       last_payment_at: null,
@@ -1303,6 +1352,7 @@ export async function updateCustomer(
     if (patch.notes !== undefined) customer.notes = patch.notes.trim();
     if (creditLimit !== undefined) customer.credit_limit = creditLimit;
     if (patch.due_date !== undefined) customer.due_date = patch.due_date;
+    if (patch.is_share_enabled !== undefined) customer.is_share_enabled = patch.is_share_enabled;
     customer.updated_at = new Date().toISOString();
     writeDemoDb(db);
     const txs = db.transactions.filter((tx) => tx.customer_id === customerId);
@@ -1316,6 +1366,7 @@ export async function updateCustomer(
   if (patch.notes !== undefined) payload.notes = patch.notes.trim() || null;
   if (creditLimit !== undefined) payload.credit_limit = creditLimit;
   if (patch.due_date !== undefined) payload.due_date = patch.due_date;
+  if (patch.is_share_enabled !== undefined) payload.is_share_enabled = patch.is_share_enabled;
 
   const { data, error } = await supabase
     .from('customers')
@@ -1328,6 +1379,146 @@ export async function updateCustomer(
   if (error) throw error;
   const txs = await getTransactions(customerId);
   return attachCustomerPaymentMeta([normalizeCustomerRow(data as Record<string, unknown>)], txs)[0];
+}
+
+export async function rotateCustomerShareToken(
+  shopId: string,
+  customerId: string,
+): Promise<Customer> {
+  const nextToken = generateShareToken();
+
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    const customer = db.customers.find((c) => c.id === customerId && c.shop_id === shopId);
+    if (!customer) throw new Error('Customer not found');
+    customer.share_token = nextToken;
+    customer.is_share_enabled = true;
+    writeDemoDb(db);
+    const txs = db.transactions.filter((tx) => tx.customer_id === customerId);
+    return attachCustomerPaymentMeta([{ ...customer }], txs)[0];
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const { data, error } = await supabase
+    .from('customers')
+    .update({
+      share_token: nextToken,
+      is_share_enabled: true,
+    })
+    .eq('id', customerId)
+    .eq('shop_id', shopId)
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  const txs = await getTransactions(customerId);
+  return attachCustomerPaymentMeta([normalizeCustomerRow(data as Record<string, unknown>)], txs)[0];
+}
+
+export async function getPublicCustomerCabinet(
+  token: string,
+): Promise<PublicCabinetData | null> {
+  const cleanToken = token.trim();
+  if (!cleanToken) return null;
+
+  if (IS_DEMO_MODE) {
+    let db = readDemoDb();
+    if (!db.shop && cleanToken.startsWith('demo-')) {
+      const previewShop: Shop = {
+        id: 'demo-preview-shop',
+        name: 'Мағозаи Баракат',
+        language: 'tg',
+        payment_bank: 'alif',
+        payment_phone: '+992 90 100-20-30',
+        payment_card: null,
+        payment_qr_image: generateDemoQrDataUrl(),
+        include_payment_in_receipt: true,
+        created_at: new Date().toISOString(),
+      };
+      db = seedDemoData(previewShop);
+    }
+
+    if (!db.shop) return null;
+    const customer = db.customers.find(
+      (c) => c.share_token === cleanToken && c.is_share_enabled !== false,
+    );
+    if (!customer) return null;
+
+    const txs = sortByCreatedDesc(
+      db.transactions.filter((tx) => tx.customer_id === customer.id),
+    )
+      .slice(0, 50)
+      .map((tx) => ({
+        id: tx.id,
+        type: tx.type,
+        amount: roundMoney(tx.amount),
+        comment: tx.comment,
+        created_at: tx.created_at,
+      }));
+
+    return {
+      shop: {
+        name: db.shop.name,
+        phone: db.shop.phone ?? null,
+        language: db.shop.language,
+        payment_bank: db.shop.payment_bank ?? null,
+        payment_phone: db.shop.payment_phone ?? null,
+        payment_card: db.shop.payment_card ?? null,
+        payment_qr_image: db.shop.payment_qr_image ?? null,
+      },
+      customer: {
+        name: customer.name,
+        balance: roundMoney(customer.balance),
+        due_date: customer.due_date ?? null,
+        updated_at: customer.updated_at,
+      },
+      transactions: txs,
+    };
+  }
+
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('get_public_customer_cabinet', {
+    p_token: cleanToken,
+  });
+
+  if (error || !data || typeof data !== 'object') {
+    return null;
+  }
+
+  const raw = data as Record<string, unknown>;
+  const rawShop = raw.shop as Record<string, unknown> | undefined;
+  const rawCustomer = raw.customer as Record<string, unknown> | undefined;
+  const rawTxs = Array.isArray(raw.transactions) ? raw.transactions : [];
+
+  if (!rawShop || !rawCustomer) return null;
+
+  return {
+    shop: {
+      name: String(rawShop.name ?? ''),
+      phone: rawShop.phone ? String(rawShop.phone) : null,
+      language: rawShop.language === 'ru' ? 'ru' : 'tg',
+      payment_bank: isValidPaymentBank(rawShop.payment_bank) ? rawShop.payment_bank : null,
+      payment_phone: rawShop.payment_phone ? String(rawShop.payment_phone) : null,
+      payment_card: rawShop.payment_card ? String(rawShop.payment_card) : null,
+      payment_qr_image: rawShop.payment_qr_image ? String(rawShop.payment_qr_image) : null,
+    },
+    customer: {
+      name: String(rawCustomer.name ?? ''),
+      balance: roundMoney(Number(rawCustomer.balance ?? 0)),
+      due_date: rawCustomer.due_date ? String(rawCustomer.due_date).slice(0, 10) : null,
+      updated_at: String(rawCustomer.updated_at ?? new Date().toISOString()),
+    },
+    transactions: rawTxs.map((item) => {
+      const row = item as Record<string, unknown>;
+      return {
+        id: String(row.id ?? makeId()),
+        type: row.type === 'payment' ? 'payment' : 'debt',
+        amount: roundMoney(Number(row.amount ?? 0)),
+        comment: String(row.comment ?? ''),
+        created_at: String(row.created_at ?? new Date().toISOString()),
+      };
+    }),
+  };
 }
 
 export async function deleteCustomer(shopId: string, customerId: string): Promise<void> {

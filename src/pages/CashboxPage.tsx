@@ -3,6 +3,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Banknote,
+  Mic,
   QrCode,
   Trash2,
   Wallet,
@@ -22,6 +23,7 @@ interface CashboxPageProps {
   isSaving: boolean;
   onOpenAddEntry: (type: CashEntryType) => void;
   onDeleteEntry: (entryId: string) => Promise<boolean>;
+  onOpenVoiceInput?: () => void;
   onOpenQuickQr?: () => void;
   onOpenSettings: () => void;
   onRequestUnlockOwner?: () => void;
@@ -34,6 +36,7 @@ export function CashboxPage({
   isSaving,
   onOpenAddEntry,
   onDeleteEntry,
+  onOpenVoiceInput,
   onOpenQuickQr,
   onOpenSettings,
   onRequestUnlockOwner,
@@ -57,7 +60,7 @@ export function CashboxPage({
   ];
 
   return (
-    <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-28 safe-top">
+    <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-40 safe-top">
       <ShopHeader
         shop={shop}
         language={language}
@@ -269,6 +272,29 @@ export function CashboxPage({
           </ul>
         )}
       </main>
+
+      {/* Floating Voice Input Button positioned clear of BottomNav */}
+      {onOpenVoiceInput && (
+        <div
+          className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
+          style={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' }}
+        >
+          <div className="flex w-full max-w-lg justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticImpact('medium');
+                onOpenVoiceInput();
+              }}
+              aria-label={t.voiceButtonAria}
+              title={t.voiceButtonAria}
+              className="fab-shadow pointer-events-auto inline-flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--accent-text)] transition-all hover:bg-[var(--accent-hover)] active:scale-95"
+            >
+              <Mic className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(entryToDelete)}
