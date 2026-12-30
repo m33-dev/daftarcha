@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { AddCustomerModal } from './components/AddCustomerModal';
 import { AddSupplierModal } from './components/AddSupplierModal';
 import { BottomNav } from './components/BottomNav';
 import { BrandLogo } from './components/BrandLogo';
 import { CashEntryModal } from './components/CashEntryModal';
+import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { OfflineBanner } from './components/OfflineBanner';
-import { PinModal, type PinModalMode } from './components/PinModal';
-import { QuickQrModal } from './components/QuickQrModal';
-import { DashboardSkeleton } from './components/Skeletons';
+import type { PinModalMode } from './components/PinModal';
+import { DashboardSkeleton, ListRowsSkeleton, ReportsSkeleton } from './components/Skeletons';
 import { SupplierTransactionModal } from './components/SupplierTransactionModal';
 import { Toast } from './components/Toast';
 import { TransactionModal } from './components/TransactionModal';
-import { VoiceInputModal, type ConfirmedVoiceAction } from './components/VoiceInputModal';
+import type { ConfirmedVoiceAction } from './components/VoiceInputModal';
 import { useSecurity } from './context/SecurityContext';
 import { useDaftarcha } from './hooks/useDaftarcha';
 import { translations } from './i18n/translations';
@@ -21,16 +21,8 @@ import {
   syncTelegramBackButton,
   triggerHapticNotification,
 } from './lib/telegram';
-import { AllCustomersPage } from './pages/AllCustomersPage';
-import { CashboxPage } from './pages/CashboxPage';
-import { CustomerDetailPage } from './pages/CustomerDetailPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { OnboardingPage } from './pages/OnboardingPage';
-import { ProcurementPage } from './pages/ProcurementPage';
-import { PublicCustomerCabinet } from './pages/PublicCustomerCabinet';
-import { ReportsPage } from './pages/ReportsPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { SupplierDetailPage } from './pages/SupplierDetailPage';
 import type {
   CashEntry,
   CashEntryType,
@@ -49,6 +41,49 @@ import type {
   Transaction,
   TransactionType,
 } from './types';
+import { lazyNamedWithRetry, scheduleIdlePrefetch } from './utils/lazyWithRetry';
+
+// Chunk loaders (reused by Smart Idle Prefetch)
+const loadCashboxPage = () => import('./pages/CashboxPage');
+const loadProcurementPage = () => import('./pages/ProcurementPage');
+
+// Lazy-loaded secondary screens (3G-resilient with automatic retries)
+const AllCustomersPage = lazyNamedWithRetry(
+  () => import('./pages/AllCustomersPage'),
+  'AllCustomersPage',
+);
+const CashboxPage = lazyNamedWithRetry(loadCashboxPage, 'CashboxPage');
+const CustomerDetailPage = lazyNamedWithRetry(
+  () => import('./pages/CustomerDetailPage'),
+  'CustomerDetailPage',
+);
+const ProcurementPage = lazyNamedWithRetry(loadProcurementPage, 'ProcurementPage');
+const PublicCustomerCabinet = lazyNamedWithRetry(
+  () => import('./pages/PublicCustomerCabinet'),
+  'PublicCustomerCabinet',
+);
+const ReportsPage = lazyNamedWithRetry(() => import('./pages/ReportsPage'), 'ReportsPage');
+const SettingsPage = lazyNamedWithRetry(() => import('./pages/SettingsPage'), 'SettingsPage');
+const SupplierDetailPage = lazyNamedWithRetry(
+  () => import('./pages/SupplierDetailPage'),
+  'SupplierDetailPage',
+);
+
+// Lazy-loaded heavy modals (fetched only on demand)
+const PinModal = lazyNamedWithRetry(() => import('./components/PinModal'), 'PinModal');
+const QuickQrModal = lazyNamedWithRetry(() => import('./components/QuickQrModal'), 'QuickQrModal');
+const VoiceInputModal = lazyNamedWithRetry(
+  () => import('./components/VoiceInputModal'),
+  'VoiceInputModal',
+);
+
+function ScreenSkeletonShell({ variant }: { variant: 'list' | 'reports' }) {
+  return (
+    <div className="mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pt-6 pb-28 safe-top">
+      {variant === 'reports' ? <ReportsSkeleton /> : <ListRowsSkeleton count={5} />}
+    </div>
+  );
+}
 
 function isMainTab(screen: ScreenName): screen is MainTab {
   return (
@@ -109,7 +144,11 @@ export default function App() {
   // Intercept /c/:token (and ?c=token) BEFORE Telegram Auth, Onboarding, PIN lock, and BottomNav
   if (publicToken) {
     return (
-      <PublicCustomerCabinet token={publicToken} onExitToApp={handleExitPublicCabinet} />
+      <ChunkErrorBoundary resetKey={publicToken}>
+        <Suspense fallback={<ScreenSkeletonShell variant="list" />}>
+          <PublicCustomerCabinet token={publicToken} onExitToApp={handleExitPublicCabinet} />
+        </Suspense>
+      </ChunkErrorBoundary>
     );
   }
 
@@ -243,6 +282,12 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
   useEffect(() => {
     return initTelegramApp();
   }, []);
+
+  // Smart Idle Prefetch: silently warm Cashbox & Procurement chunks on 3G+/Wi-Fi after 2.5s
+  useEffect(() => {
+    if (!shop || isLoading) return;
+    return scheduleIdlePrefetch([loadCashboxPage, loadProcurementPage]);
+  }, [shop, isLoading]);
 
   const selectedCustomer = selectedCustomerId
     ? customers.find((c) => c.id === selectedCustomerId)
@@ -667,6 +712,11 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
         />
       )}
 
+      {screen !== 'debts' && (
+        <ChunkErrorBoundary language={language} resetKey={screen}>
+          <Suspense
+            fallback={<ScreenSkeletonShell variant={screen === 'reports' ? 'reports' : 'list'} />}
+          >
       {screen === 'all_customers' && (
         <AllCustomersPage
           customers={customers}
@@ -901,6 +951,9 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           onNotify={showToast}
         />
       )}
+          </Suspense>
+        </ChunkErrorBoundary>
+      )}
 
       {isMainTab(screen) && (
         <BottomNav activeTab={screen} language={language} onSelectTab={handleSelectTab} />
@@ -972,32 +1025,52 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
         />
       )}
 
-      <PinModal
-        open={pinModalState.open}
-        mode={pinModalState.mode}
-        reason={pinModalState.reason}
-        lang={language}
-        onClose={() => setPinModalState((prev) => ({ ...prev, open: false, reason: undefined }))}
-        onCompleteSetup={handlePinSetupComplete}
-        onVerifyPin={handlePinVerify}
-      />
+      {pinModalState.open && (
+        <ChunkErrorBoundary language={language} resetKey="pin-modal">
+          <Suspense fallback={null}>
+            <PinModal
+              open={pinModalState.open}
+              mode={pinModalState.mode}
+              reason={pinModalState.reason}
+              lang={language}
+              onClose={() =>
+                setPinModalState((prev) => ({ ...prev, open: false, reason: undefined }))
+              }
+              onCompleteSetup={handlePinSetupComplete}
+              onVerifyPin={handlePinVerify}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      )}
 
-      <QuickQrModal
-        open={quickQrOpen}
-        shop={shop}
-        lang={language}
-        onClose={() => setQuickQrOpen(false)}
-        onNotify={showToast}
-      />
+      {quickQrOpen && (
+        <ChunkErrorBoundary language={language} resetKey="quick-qr">
+          <Suspense fallback={null}>
+            <QuickQrModal
+              open={quickQrOpen}
+              shop={shop}
+              lang={language}
+              onClose={() => setQuickQrOpen(false)}
+              onNotify={showToast}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      )}
 
-      <VoiceInputModal
-        open={voiceModalOpen}
-        customers={customers}
-        lang={language}
-        isSaving={isSaving}
-        onClose={() => setVoiceModalOpen(false)}
-        onConfirm={handleConfirmVoiceAction}
-      />
+      {voiceModalOpen && (
+        <ChunkErrorBoundary language={language} resetKey="voice-modal">
+          <Suspense fallback={null}>
+            <VoiceInputModal
+              open={voiceModalOpen}
+              customers={customers}
+              lang={language}
+              isSaving={isSaving}
+              onClose={() => setVoiceModalOpen(false)}
+              onConfirm={handleConfirmVoiceAction}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      )}
 
       <Toast message={toastMessage} />
     </>

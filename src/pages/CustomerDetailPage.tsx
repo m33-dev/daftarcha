@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { Suspense, useEffect, useId, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -24,9 +24,14 @@ import {
 import { AnimatedAmount } from '../components/AnimatedAmount';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FifoStatusBadge } from '../components/FifoStatusBadge';
-import { ReceiptModal } from '../components/ReceiptModal';
 import { ShareLinkModal } from '../components/ShareLinkModal';
 import { SwipeableRow } from '../components/SwipeableRow';
+import { lazyNamedWithRetry } from '../utils/lazyWithRetry';
+
+const ReceiptModal = lazyNamedWithRetry(
+  () => import('../components/ReceiptModal'),
+  'ReceiptModal',
+);
 import { useSecurity } from '../context/SecurityContext';
 import { TX_PAGE_SIZE, type ListPageMeta } from '../hooks/useDaftarcha';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
@@ -608,16 +613,20 @@ export function CustomerDetailPage({
         </div>
       )}
 
-      {/* Branded Receipt PNG Preview Modal */}
-      <ReceiptModal
-        open={receiptOpen}
-        shop={shop}
-        customer={customer}
-        transactions={transactions}
-        lang={language}
-        onClose={() => setReceiptOpen(false)}
-        onNotify={onCopySuccess}
-      />
+      {/* Branded Receipt PNG Preview Modal (lazy-loaded on demand) */}
+      {receiptOpen && (
+        <Suspense fallback={null}>
+          <ReceiptModal
+            open={receiptOpen}
+            shop={shop}
+            customer={customer}
+            transactions={transactions}
+            lang={language}
+            onClose={() => setReceiptOpen(false)}
+            onNotify={onCopySuccess}
+          />
+        </Suspense>
+      )}
 
       {/* Read-Only Client Cabinet Link Modal */}
       <ShareLinkModal

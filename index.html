@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f4f4f5" />
     <script>
       (function () {
         try {
@@ -11,16 +12,23 @@
           var cfg = raw ? JSON.parse(raw) : {};
           var mode = cfg.mode === 'light' || cfg.mode === 'dark' || cfg.mode === 'auto' ? cfg.mode : 'auto';
           var tg = window.Telegram && window.Telegram.WebApp;
-          var tgScheme = tg && tg.initData && tg.colorScheme ? tg.colorScheme : null;
+          var tgScheme = tg && tg.colorScheme ? tg.colorScheme : null;
           var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
           var resolved = mode === 'auto' ? (tgScheme || (sysDark ? 'dark' : 'light')) : mode;
+          var isDark = resolved === 'dark';
 
           var root = document.documentElement;
-          root.classList.toggle('dark', resolved === 'dark');
+          root.classList.toggle('dark', isDark);
+          root.classList.toggle('light', !isDark);
+          root.style.backgroundColor = isDark ? '#09090b' : '#f4f4f5';
 
-          var accent = cfg.accent || 'emerald';
-          root.dataset.accent = accent;
+          var sysReduce =
+            window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          var animOff =
+            typeof cfg.animationsEnabled === 'boolean' ? !cfg.animationsEnabled : Boolean(sysReduce);
+          if (animOff) root.classList.add('reduce-motion');
 
+          root.dataset.accent = cfg.accent || 'emerald';
           var sizes = { normal: '16px', large: '17.5px', xlarge: '19px' };
           root.style.fontSize = sizes[cfg.fontScale] || '16px';
 
@@ -28,11 +36,84 @@
           if (csMeta) csMeta.setAttribute('content', mode === 'auto' ? 'light dark' : resolved);
 
           var tcMeta = document.querySelector('meta[name="theme-color"]');
-          if (tcMeta) tcMeta.setAttribute('content', resolved === 'dark' ? '#0A0A0C' : '#F2F2F7');
+          if (tcMeta) tcMeta.setAttribute('content', isDark ? '#09090b' : '#f4f4f5');
+
+          window.__DAFTARCHA_SPLASH_TIMER__ = window.setTimeout(function () {
+            var slowEl = document.getElementById('app-splash-slow');
+            if (slowEl) slowEl.style.opacity = '1';
+          }, 5000);
         } catch (e) {}
       })();
     </script>
-    <meta name="theme-color" content="#F2F2F7" />
+    <style>
+      #app-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background-color: #f4f4f5;
+        color: #111827;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+        opacity: 1;
+        transition: opacity 220ms ease-out;
+      }
+      html.dark #app-splash {
+        background-color: #09090b;
+        color: #f5f5f7;
+      }
+      #app-splash.splash-hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .splash-badge {
+        width: 68px;
+        height: 68px;
+        border-radius: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(145deg, #10b981 0%, #0f766e 100%);
+        box-shadow: 0 12px 28px rgba(15, 118, 110, 0.28);
+      }
+      .splash-title {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+      .splash-spinner {
+        width: 22px;
+        height: 22px;
+        border-radius: 9999px;
+        border: 2.5px solid rgba(15, 118, 110, 0.22);
+        border-top-color: #0f766e;
+        animation: splash-spin 0.75s linear infinite;
+      }
+      html.dark .splash-spinner {
+        border-color: rgba(20, 184, 166, 0.22);
+        border-top-color: #14b8a6;
+      }
+      #app-splash-slow {
+        margin: 0;
+        font-size: 12px;
+        font-weight: 500;
+        color: #6b7280;
+        opacity: 0;
+        transition: opacity 250ms ease;
+      }
+      html.dark #app-splash-slow {
+        color: #9ca3af;
+      }
+      @keyframes splash-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
     <meta
       name="description"
       content="Дафтарча — карманный помощник и цифровая книга учета долгов для магазинов у дома в Таджикистане"
@@ -42,6 +123,18 @@
     <title>Дафтарча — Китоби қарз</title>
   </head>
   <body>
+    <div id="app-splash" role="status" aria-label="Дафтарча">
+      <div class="splash-badge" aria-hidden="true">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
+          <path d="M8 7h6" />
+          <path d="M8 11h8" />
+        </svg>
+      </div>
+      <p class="splash-title">Дафтарча</p>
+      <div class="splash-spinner keep-motion" aria-hidden="true"></div>
+      <p id="app-splash-slow">Медленное соединение... / Пайвасти суст...</p>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
