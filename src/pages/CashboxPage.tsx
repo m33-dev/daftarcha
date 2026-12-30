@@ -1,28 +1,42 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
   Banknote,
+  ChevronDown,
   Mic,
   QrCode,
-  Trash2,
+  Search,
   Wallet,
+  X,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ShopHeader } from '../components/ShopHeader';
+import { SwipeableRow } from '../components/SwipeableRow';
 import { useSecurity } from '../context/SecurityContext';
+import { CASH_PAGE_SIZE, type CashFeedMeta } from '../hooks/useDaftarcha';
 import { useScrollDirection } from '../hooks/useScrollDirection';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
-import { triggerHapticImpact } from '../lib/telegram';
+import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type { CashEntry, CashEntryType, CashPeriod, Language, Shop } from '../types';
-import { filterCashEntriesByPeriod, summarizeCashEntries } from '../utils/finance';
+import {
+  filterCashEntriesByPeriod,
+  formatDateGroupLabel,
+  isoToLocalDateString,
+  summarizeCashEntries,
+} from '../utils/finance';
 
 interface CashboxPageProps {
   shop: Shop;
   cashEntries: CashEntry[];
+  cashFeed: CashEntry[];
+  cashFeedMeta: CashFeedMeta;
   language: Language;
   isSaving: boolean;
+  onLoadCashFeed: (opts?: { period?: CashPeriod; search?: string }) => void | Promise<void>;
+  onLoadMoreCashFeed: () => void | Promise<void>;
   onOpenAddEntry: (type: CashEntryType) => void;
+  onEditEntry: (entry: CashEntry) => void;
   onDeleteEntry: (entryId: string) => Promise<boolean>;
   onOpenVoiceInput?: () => void;
   onOpenQuickQr?: () => void;
@@ -33,9 +47,14 @@ interface CashboxPageProps {
 export function CashboxPage({
   shop,
   cashEntries,
+  cashFeed,
+  cashFeedMeta,
   language,
   isSaving,
+  onLoadCashFeed,
+  onLoadMoreCashFeed,
   onOpenAddEntry,
+  onEditEntry,
   onDeleteEntry,
   onOpenVoiceInput,
   onOpenQuickQr,
@@ -43,17 +62,52 @@ export function CashboxPage({
   onRequestUnlockOwner,
 }: CashboxPageProps) {
   const t = translations[language];
-  const { hideSummaryAmounts, hideDetailAmounts, isSeller } = useSecurity();
+  const { hideSummaryAmounts, hideCashAmounts, canModifyRecord } = useSecurity();
   const { isVisible: fabVisible } = useScrollDirection();
+  const searchInputId = useId();
   const [period, setPeriod] = useState<CashPeriod>('today');
+  const [searchQuery, setSearchQuery] = useState('');
   const [entryToDelete, setEntryToDelete] = useState<CashEntry | null>(null);
 
-  const filteredEntries = useMemo(
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void onLoadCashFeed({ period, search: searchQuery });
+    }, searchQuery ? 180 : 0);
+    return () => window.clearTimeout(timer);
+  }, [period, searchQuery, onLoadCashFeed]);
+
+  // Period KPIs aggregate over full period entries (not truncated by feed pagination)
+  const periodEntries = useMemo(
     () => filterCashEntriesByPeriod(cashEntries, period),
     [cashEntries, period],
   );
+  const summary = useMemo(() => summarizeCashEntries(periodEntries), [periodEntries]);
 
-  const summary = useMemo(() => summarizeCashEntries(filteredEntries), [filteredEntries]);
+  // Group paginated feed entries visually by local calendar day (Сегодня / Вчера / 29 дек)
+  const groupedFeed = useMemo(() => {
+    const groups: Array<{ dateKey: string; label: string; items: CashEntry[] }> = [];
+    const map = new Map<string, CashEntry[]>();
+    for (const entry of cashFeed) {
+      const dateKey = isoToLocalDateString(entry.created_at) || 'unknown';
+      const bucket = map.get(dateKey);
+      if (bucket) {
+        bucket.push(entry);
+      } else {
+        const list = [entry];
+        map.set(dateKey, list);
+        groups.push({
+          dateKey,
+          label: formatDateGroupLabel(dateKey, language),
+          items: list,
+        });
+      }
+    }
+    return groups;
+  }, [cashFeed, language]);
+
+  const totalCount = cashFeedMeta.total;
+  const remainingCount = Math.max(0, totalCount - cashFeed.length);
+  const showFeedSearch = periodEntries.length > 10 || totalCount > 10 || searchQuery.trim().length > 0;
 
   const periods: Array<{ id: CashPeriod; label: string }> = [
     { id: 'today', label: t.cashPeriodToday },
@@ -104,7 +158,7 @@ export function CashboxPage({
         })}
       </div>
 
-      {/* 3 Compact KPI Cards (always masked for seller) */}
+      {/* 3 Compact KPI Cards (always masked for seller — Blind Cashbox) */}
       <section className="mb-3 grid grid-cols-3 gap-2">
         <div className="app-card rounded-2xl p-2.5 sm:p-3">
           <p className="text-[11px] font-semibold text-[var(--text-muted)]">{t.cashIncomeLabel}</p>
@@ -178,105 +232,182 @@ export function CashboxPage({
         </button>
       </div>
 
-      {/* Cash Entries Feed */}
+      {/* Cash Entries Feed (Grouped by Date + Paginated + Swipeable) */}
       <main className="flex flex-1 flex-col gap-2.5">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-sm font-bold text-[var(--text)]">{t.cashEntriesTitle}</h2>
+          <div>
+            <h2 className="text-sm font-bold text-[var(--text)]">{t.cashEntriesTitle}</h2>
+            {cashFeed.length > 0 && (
+              <p className="text-[11px] text-[var(--text-muted)]">{t.swipeHint}</p>
+            )}
+          </div>
           <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
-            {t.historyCount(filteredEntries.length)}
+            {cashFeedMeta.hasMore
+              ? t.showingItemsCount(cashFeed.length, totalCount)
+              : t.historyCount(totalCount)}
           </span>
         </div>
 
-        {filteredEntries.length === 0 ? (
+        {showFeedSearch && (
+          <div className="relative flex items-center">
+            <Search
+              className="pointer-events-none absolute left-3 h-4 w-4 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              id={searchInputId}
+              type="search"
+              inputMode="search"
+              placeholder={t.historySearchPlaceholder}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="min-h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)]/75"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label={t.searchClear}
+                className="absolute right-0 inline-flex h-10 w-10 items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {cashFeed.length === 0 ? (
           <div className="app-card flex flex-col items-center justify-center rounded-3xl px-6 py-10 text-center">
             <div className="mb-3 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--surface-subtle)] text-[var(--text-muted)]">
               <Wallet className="h-7 w-7" aria-hidden="true" />
             </div>
-            <p className="text-sm font-bold text-[var(--text)]">{t.cashEmptyTitle}</p>
-            <p className="mt-1 text-xs text-[var(--text-muted)]">{t.cashEmptyHint}</p>
+            <p className="text-sm font-bold text-[var(--text)]">
+              {searchQuery.trim() ? t.emptyFilteredTitle : t.cashEmptyTitle}
+            </p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              {searchQuery.trim() ? t.emptyFilteredHint : t.cashEmptyHint}
+            </p>
           </div>
         ) : (
-          <ul className="flex flex-col gap-2">
-            {filteredEntries.map((entry) => {
-              const isIncome = entry.type === 'income';
-              const categoryLabel = t.cashCategories[entry.category] ?? entry.category;
-              return (
-                <li
-                  key={entry.id}
-                  className="app-card flex items-center gap-3 rounded-2xl p-3.5"
-                >
-                  <div
-                    aria-hidden="true"
-                    className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
-                      isIncome
-                        ? 'bg-[var(--success-soft)] text-[var(--success-ink)]'
-                        : 'bg-[var(--danger-soft)] text-[var(--danger-ink)]'
-                    }`}
-                  >
-                    {isIncome ? (
-                      <ArrowDownLeft className="h-5 w-5" />
-                    ) : (
-                      <ArrowUpRight className="h-5 w-5" />
-                    )}
-                  </div>
+          <div className="flex flex-col gap-3.5">
+            {groupedFeed.map((group) => (
+              <div key={group.dateKey} className="flex flex-col gap-2">
+                <div className="flex items-center gap-2 px-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    {group.label}
+                  </span>
+                  <span className="h-px flex-1 bg-[var(--border)]/70" aria-hidden="true" />
+                </div>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-bold text-[var(--text)]">{categoryLabel}</span>
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
-                        {entry.payment_method === 'qr_card' ? (
-                          <QrCode className="h-2.5 w-2.5" aria-hidden="true" />
-                        ) : (
-                          <Banknote className="h-2.5 w-2.5" aria-hidden="true" />
-                        )}
-                        {entry.payment_method === 'qr_card' ? t.cashMethodQr : t.cashMethodCash}
-                      </span>
-                      {entry.created_by_role === 'seller' && (
-                        <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-400/20 dark:text-amber-300">
-                          {t.roleSellerTag}
-                        </span>
-                      )}
-                      {entry.pending_sync && (
-                        <span className="inline-flex items-center rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning-ink)]">
-                          {t.pendingSyncTag}
-                        </span>
-                      )}
-                    </div>
-                    {entry.comment && (
-                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">{entry.comment}</p>
-                    )}
-                    <p className="mt-0.5 text-[11px] text-[var(--text-muted)]/80">
-                      {formatDateTime(entry.created_at, language)}
-                    </p>
-                  </div>
+                <ul className="flex flex-col gap-2">
+                  {group.items.map((entry) => {
+                    const isIncome = entry.type === 'income';
+                    const categoryLabel = t.cashCategories[entry.category] ?? entry.category;
+                    const canModify = canModifyRecord(entry);
 
-                  <div
-                    className={`shrink-0 text-base font-extrabold tabular-nums ${
-                      isIncome ? 'text-[var(--success-ink)]' : 'text-[var(--danger-ink)]'
-                    }`}
-                  >
-                    {hideDetailAmounts
-                      ? t.maskedAmount
-                      : `${isIncome ? '+' : '−'}${formatSomoni(entry.amount, language)}`}
-                  </div>
+                    return (
+                      <li key={entry.id} className="overflow-hidden rounded-2xl">
+                        <SwipeableRow
+                          canEdit={canModify}
+                          canDelete={canModify}
+                          editLabel={t.swipeEditLabel}
+                          deleteLabel={t.swipeDeleteLabel}
+                          onEdit={() => onEditEntry(entry)}
+                          onDelete={() => setEntryToDelete(entry)}
+                          onLockedAction={() => {
+                            triggerHapticNotification('warning');
+                            onRequestUnlockOwner?.(t.ownerOnlyHint);
+                          }}
+                        >
+                          <div className="app-card flex items-center gap-3 rounded-2xl p-3.5">
+                            <div
+                              aria-hidden="true"
+                              className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                                isIncome
+                                  ? 'bg-[var(--success-soft)] text-[var(--success-ink)]'
+                                  : 'bg-[var(--danger-soft)] text-[var(--danger-ink)]'
+                              }`}
+                            >
+                              {isIncome ? (
+                                <ArrowDownLeft className="h-5 w-5" />
+                              ) : (
+                                <ArrowUpRight className="h-5 w-5" />
+                              )}
+                            </div>
 
-                  {!isSeller && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHapticImpact('light');
-                        setEntryToDelete(entry);
-                      }}
-                      aria-label={t.txDeleteAria}
-                      className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] active:scale-95"
-                    >
-                      <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-sm font-bold text-[var(--text)]">
+                                  {categoryLabel}
+                                </span>
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                                  {entry.payment_method === 'qr_card' ? (
+                                    <QrCode className="h-2.5 w-2.5" aria-hidden="true" />
+                                  ) : (
+                                    <Banknote className="h-2.5 w-2.5" aria-hidden="true" />
+                                  )}
+                                  {entry.payment_method === 'qr_card'
+                                    ? t.cashMethodQr
+                                    : t.cashMethodCash}
+                                </span>
+                                {entry.created_by_role === 'seller' && (
+                                  <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-400/20 dark:text-amber-300">
+                                    {t.roleSellerTag}
+                                  </span>
+                                )}
+                                {entry.pending_sync && (
+                                  <span className="inline-flex items-center rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning-ink)]">
+                                    {t.pendingSyncTag}
+                                  </span>
+                                )}
+                              </div>
+                              {entry.comment && (
+                                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                                  {entry.comment}
+                                </p>
+                              )}
+                              <p className="mt-0.5 text-[11px] text-[var(--text-muted)]/80">
+                                {formatDateTime(entry.created_at, language)}
+                              </p>
+                            </div>
+
+                            <div
+                              className={`shrink-0 text-right text-base font-extrabold tabular-nums ${
+                                isIncome ? 'text-[var(--success-ink)]' : 'text-[var(--danger-ink)]'
+                              }`}
+                            >
+                              {hideCashAmounts
+                                ? t.maskedAmount
+                                : `${isIncome ? '+' : '−'}${formatSomoni(entry.amount, language)}`}
+                            </div>
+                          </div>
+                        </SwipeableRow>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+
+            {cashFeedMeta.hasMore && (
+              <button
+                type="button"
+                disabled={cashFeedMeta.isLoadingMore}
+                onClick={() => {
+                  triggerHapticImpact('light');
+                  void onLoadMoreCashFeed();
+                }}
+                className="mt-1 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-bold text-[var(--color-accent)] shadow-sm transition-all hover:bg-[var(--surface-subtle)] active:scale-[0.98] disabled:opacity-60"
+              >
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {cashFeedMeta.isLoadingMore
+                    ? t.loading
+                    : t.loadMoreItems(CASH_PAGE_SIZE, remainingCount)}
+                </span>
+              </button>
+            )}
+          </div>
         )}
       </main>
 
@@ -313,7 +444,11 @@ export function CashboxPage({
         open={Boolean(entryToDelete)}
         title={t.cashDeleteTitle}
         body={
-          entryToDelete ? t.cashDeleteBody(formatSomoni(entryToDelete.amount, language)) : ''
+          entryToDelete
+            ? t.cashDeleteBody(
+                hideCashAmounts ? t.maskedAmount : formatSomoni(entryToDelete.amount, language),
+              )
+            : ''
         }
         confirmLabel={t.delete}
         cancelLabel={t.cancel}

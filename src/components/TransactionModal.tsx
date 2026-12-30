@@ -1,16 +1,21 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Calendar, Check, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Calendar, Check, Clock, X } from 'lucide-react';
+import { useSecurity } from '../context/SecurityContext';
 import { formatAmountNumber, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
-import type { Language, TransactionType } from '../types';
+import type { Language, Transaction, TransactionType } from '../types';
 import { evaluateAmountExpression } from '../utils/calcExpression';
 import {
   addDaysDateString,
+  buildIsoFromDateInput,
   formatDueDateLabel,
+  isoToLocalDateString,
   nextFirstOfMonthDateString,
+  toLocalDateString,
 } from '../utils/finance';
 import { AmountInputWithCalc } from './AmountInputWithCalc';
 import { ModalSheet } from './ModalSheet';
+import { NativeDatePickerButton } from './NativeDatePickerButton';
 
 interface TransactionModalProps {
   open: boolean;
@@ -18,10 +23,22 @@ interface TransactionModalProps {
   customerName: string;
   customerBalance: number;
   initialDueDate?: string | null;
+  editingTransaction?: Transaction | null;
   lang: Language;
   isSaving: boolean;
   onClose: () => void;
-  onSubmit: (amount: number, comment: string, dueDate: string | null) => Promise<void>;
+  onSubmit: (
+    amount: number,
+    comment: string,
+    dueDate: string | null,
+    createdAt: string,
+  ) => Promise<void>;
+}
+
+function formatInitialAmount(amount: number): string {
+  const rounded = Math.round(amount * 100) / 100;
+  const isWhole = Math.abs(rounded - Math.round(rounded)) < 0.005;
+  return isWhole ? String(Math.round(rounded)) : rounded.toFixed(2).replace('.', ',');
 }
 
 export function TransactionModal({
@@ -30,24 +47,31 @@ export function TransactionModal({
   customerName,
   customerBalance,
   initialDueDate,
+  editingTransaction,
   lang,
   isSaving,
   onClose,
   onSubmit,
 }: TransactionModalProps) {
   const t = translations[lang];
+  const { hideCustomerAmounts } = useSecurity();
   const formId = useId();
   const commentId = useId();
-  const customDateId = useId();
   const amountInputRef = useRef<HTMLInputElement>(null);
+
+  const isEditing = Boolean(editingTransaction);
+  const effectiveType: TransactionType = editingTransaction?.type ?? type;
+  const isDebt = effectiveType === 'debt';
+  const chips = isDebt ? t.debtChips : t.paymentChips;
+
+  const todayStr = useMemo(() => toLocalDateString(), []);
+  const yesterdayStr = useMemo(() => addDaysDateString(-1), []);
 
   const [amountRaw, setAmountRaw] = useState('');
   const [comment, setComment] = useState('');
   const [dueDate, setDueDate] = useState<string>('');
+  const [txDate, setTxDate] = useState<string>(todayStr);
   const [amountError, setAmountError] = useState('');
-
-  const isDebt = type === 'debt';
-  const chips = isDebt ? t.debtChips : t.paymentChips;
 
   const quickDates = useMemo(
     () => [
@@ -58,20 +82,28 @@ export function TransactionModal({
     [t.dueDateFirstOfMonth, t.dueDateIn3Days, t.dueDateInWeek],
   );
 
-  const minDate = useMemo(() => addDaysDateString(0), []);
-
   useEffect(() => {
     if (!open) return;
-    setAmountRaw('');
-    setComment('');
-    setDueDate(type === 'debt' ? initialDueDate ?? '' : '');
+    if (editingTransaction) {
+      setAmountRaw(formatInitialAmount(editingTransaction.amount));
+      setComment(editingTransaction.comment ?? '');
+      setDueDate(
+        editingTransaction.type === 'debt' ? editingTransaction.due_date ?? '' : '',
+      );
+      setTxDate(isoToLocalDateString(editingTransaction.created_at) || todayStr);
+    } else {
+      setAmountRaw('');
+      setComment('');
+      setDueDate(type === 'debt' ? initialDueDate ?? '' : '');
+      setTxDate(todayStr);
+    }
     setAmountError('');
 
     const timer = window.setTimeout(() => {
       amountInputRef.current?.focus();
     }, 60);
     return () => window.clearTimeout(timer);
-  }, [open, type, initialDueDate]);
+  }, [open, type, initialDueDate, editingTransaction, todayStr]);
 
   const handleChipClick = (chip: string) => {
     triggerHapticImpact('light');
@@ -92,9 +124,7 @@ export function TransactionModal({
   const handleFillFullDebt = () => {
     if (customerBalance <= 0) return;
     triggerHapticImpact('light');
-    const rounded = Math.round(customerBalance * 100) / 100;
-    const isWhole = Math.abs(rounded - Math.round(rounded)) < 0.005;
-    setAmountRaw(isWhole ? String(Math.round(rounded)) : rounded.toFixed(2).replace('.', ','));
+    setAmountRaw(formatInitialAmount(customerBalance));
     if (amountError) setAmountError('');
   };
 
@@ -107,17 +137,38 @@ export function TransactionModal({
       amountInputRef.current?.focus();
       return;
     }
-    await onSubmit(parsed, comment.trim(), isDebt ? dueDate || null : null);
+
+    let resolvedCreatedAt: string;
+    if (
+      editingTransaction &&
+      txDate === isoToLocalDateString(editingTransaction.created_at)
+    ) {
+      resolvedCreatedAt = editingTransaction.created_at;
+    } else {
+      resolvedCreatedAt = buildIsoFromDateInput(txDate);
+    }
+
+    await onSubmit(parsed, comment.trim(), isDebt ? dueDate || null : null, resolvedCreatedAt);
   };
 
-  const isCustomDateSelected =
+  const isCustomDueDateSelected =
     Boolean(dueDate) && !quickDates.some((qd) => qd.value === dueDate);
+  const isCustomTxDateSelected =
+    Boolean(txDate) && txDate !== todayStr && txDate !== yesterdayStr;
+
+  const modalTitle = isEditing
+    ? isDebt
+      ? t.txModalEditDebtTitle
+      : t.txModalEditPaymentTitle
+    : isDebt
+      ? t.txModalDebtTitle
+      : t.txModalPaymentTitle;
 
   return (
     <ModalSheet
       open={open}
       onClose={onClose}
-      title={isDebt ? t.txModalDebtTitle : t.txModalPaymentTitle}
+      title={modalTitle}
       closeLabel={t.close}
       footer={
         <button
@@ -151,7 +202,9 @@ export function TransactionModal({
         </span>
         <span className="truncate font-medium text-[var(--text)]">{customerName}</span>
         <span>·</span>
-        <span className="shrink-0 tabular-nums">{formatSomoni(customerBalance, lang)}</span>
+        <span className="shrink-0 tabular-nums">
+          {hideCustomerAmounts ? t.maskedAmount : formatSomoni(customerBalance, lang)}
+        </span>
       </div>
 
       <form id={formId} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
@@ -168,7 +221,7 @@ export function TransactionModal({
           error={amountError}
           placeholder={t.txAmountPlaceholder}
           rightAction={
-            !isDebt && customerBalance > 0 ? (
+            !isEditing && !isDebt && !hideCustomerAmounts && customerBalance > 0 ? (
               <button
                 type="button"
                 onClick={handleFillFullDebt}
@@ -179,6 +232,69 @@ export function TransactionModal({
             ) : undefined
           }
         />
+
+        {/* Operation Date (backdating support) */}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              {t.txDateLabel}
+            </span>
+            {txDate && (
+              <span className="text-xs font-semibold text-[var(--text-muted)]">
+                {formatDueDateLabel(txDate, lang)}
+              </span>
+            )}
+          </div>
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticImpact('light');
+                setTxDate(todayStr);
+              }}
+              aria-pressed={txDate === todayStr}
+              className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors active:scale-95 ${
+                txDate === todayStr
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
+              }`}
+            >
+              {txDate === todayStr && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+              {t.today}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticImpact('light');
+                setTxDate(yesterdayStr);
+              }}
+              aria-pressed={txDate === yesterdayStr}
+              className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors active:scale-95 ${
+                txDate === yesterdayStr
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
+              }`}
+            >
+              {txDate === yesterdayStr && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+              {t.yesterday}
+            </button>
+
+            <NativeDatePickerButton
+              value={txDate}
+              max={todayStr}
+              active={isCustomTxDateSelected}
+              label={isCustomTxDateSelected ? formatDueDateLabel(txDate, lang) : t.txDateOther}
+              ariaLabel={t.txDateOther}
+              onChange={(val) => {
+                if (!val) return;
+                triggerHapticImpact('light');
+                setTxDate(val);
+              }}
+            />
+          </div>
+        </div>
 
         {/* Promised Due Date ("До зарплаты / То маош") — Debt only */}
         {isDebt && (
@@ -228,31 +344,19 @@ export function TransactionModal({
                 );
               })}
 
-              <label
-                htmlFor={customDateId}
-                className={`relative inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors active:scale-95 ${
-                  isCustomDateSelected
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
-                    : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
-                }`}
-              >
-                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  {isCustomDateSelected ? formatDueDateLabel(dueDate, lang) : t.dueDatePickCustom}
-                </span>
-                <input
-                  id={customDateId}
-                  type="date"
-                  min={minDate}
-                  value={dueDate}
-                  onChange={(e) => {
-                    triggerHapticImpact('light');
-                    setDueDate(e.target.value);
-                  }}
-                  aria-label={t.dueDatePickCustom}
-                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                />
-              </label>
+              <NativeDatePickerButton
+                value={dueDate}
+                min={isEditing ? undefined : todayStr}
+                active={isCustomDueDateSelected}
+                label={
+                  isCustomDueDateSelected ? formatDueDateLabel(dueDate, lang) : t.dueDatePickCustom
+                }
+                ariaLabel={t.dueDatePickCustom}
+                onChange={(val) => {
+                  triggerHapticImpact('light');
+                  setDueDate(val);
+                }}
+              />
             </div>
           </div>
         )}

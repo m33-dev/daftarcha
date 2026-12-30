@@ -477,6 +477,47 @@ export interface TranslationDict {
   publicCabinetFooterBrand: string;
   publicCabinetFooterCta: string;
 
+  // v7.0: Backdated operation date, Edit modals, FIFO per-row statuses, Swipes, Seller Permissions & Pagination
+  txDateLabel: string;
+  txDateOther: string;
+  txModalEditDebtTitle: string;
+  txModalEditPaymentTitle: string;
+  supplierModalEditGoodsTitle: string;
+  supplierModalEditPaidTitle: string;
+  cashModalEditIncomeTitle: string;
+  cashModalEditExpenseTitle: string;
+  txUpdatedToast: string;
+  supplierTxUpdatedToast: string;
+  cashUpdatedToast: string;
+
+  txStatusClosed: (ddmm: string) => string;
+  txStatusClosedNoDate: string;
+  txStatusRemainingDays: (days: number, ddmm: string) => string;
+  txStatusDueToday: string;
+  txStatusOverdueDays: (days: number, ddmm: string) => string;
+  txStatusOpen: string;
+  txStatusPaidOn: (ddmm: string) => string;
+  txStatusPartialLeft: (amount: string) => string;
+
+  swipeEditLabel: string;
+  swipeDeleteLabel: string;
+  swipeHint: string;
+
+  sellerEditPolicyLabel: string;
+  sellerEditPolicyHint: string;
+  sellerEditPolicyNone: string;
+  sellerEditPolicyOwn15m: string;
+  sellerEditPolicyAll: string;
+  sellerStrictPrivacyLabel: string;
+  sellerStrictPrivacyHint: string;
+  sellerPolicySavedToast: string;
+  suppliersLockedTitle: string;
+  suppliersLockedDesc: string;
+
+  loadMoreItems: (step: number, remaining: number) => string;
+  showingItemsCount: (shown: number, total: number) => string;
+  historySearchPlaceholder: string;
+
   // Reminders
   reminderDebtTemplate: (name: string, shop: string, amount: string) => string;
   reminderZeroTemplate: (name: string, shop: string) => string;
@@ -997,6 +1038,46 @@ export const translations: Record<Language, TranslationDict> = {
     publicCabinetFooterBrand: 'Ҳисоб дар Daftarcha пеш бурда мешавад',
     publicCabinetFooterCta: 'Барои мағозаи худ санҷед',
 
+    txDateLabel: 'Санаи амалиёт',
+    txDateOther: 'Санаи дигар',
+    txModalEditDebtTitle: 'Тағйири қарз',
+    txModalEditPaymentTitle: 'Тағйири пардохт',
+    supplierModalEditGoodsTitle: 'Тағйири қабули мол',
+    supplierModalEditPaidTitle: 'Тағйири пардохт ба таъминкунанда',
+    cashModalEditIncomeTitle: 'Тағйири даромад',
+    cashModalEditExpenseTitle: 'Тағйири хароҷот',
+    txUpdatedToast: 'Сабт навсозӣ шуд',
+    supplierTxUpdatedToast: 'Амалиёт навсозӣ шуд',
+    cashUpdatedToast: 'Сабти хазина навсозӣ шуд',
+
+    txStatusClosed: (ddmm) => `Пӯшида шуд ${ddmm}`,
+    txStatusClosedNoDate: 'Пӯшида шуд',
+    txStatusRemainingDays: (days, ddmm) => `Монд ${days} рӯз (то ${ddmm})`,
+    txStatusDueToday: 'Мӯҳлат имрӯз',
+    txStatusOverdueDays: (days, ddmm) => `Гузашт ${days} рӯз (аз ${ddmm})`,
+    txStatusOpen: 'Кушода',
+    txStatusPaidOn: (ddmm) => `Пардохт ${ddmm}`,
+    txStatusPartialLeft: (amount) => `Боқӣ: ${amount}`,
+
+    swipeEditLabel: 'Тағйир',
+    swipeDeleteLabel: 'Нест кардан',
+    swipeHint: 'Ба рост кашед — тағйир · Ба чап — нест кардан',
+
+    sellerEditPolicyLabel: 'Тағйир ва несткунӣ барои фурӯшанда',
+    sellerEditPolicyHint: 'Иҷозати ислоҳ ё нест кардани сабтҳо бо свайп дар режими фурӯшанда.',
+    sellerEditPolicyNone: 'Манъ',
+    sellerEditPolicyOwn15m: 'Танҳо худӣ то 15 дақ',
+    sellerEditPolicyAll: 'Иҷозат',
+    sellerStrictPrivacyLabel: 'Реҷаи сахт (пинҳонкунии қарзи мизоҷон)',
+    sellerStrictPrivacyHint: 'Дар режими фурӯшанда ҳатто бақия ва таърихи мизоҷон пинҳон мешавад.',
+    sellerPolicySavedToast: 'Танзимоти дастрасӣ нигоҳ дошта шуд',
+    suppliersLockedTitle: 'Таъминкунандагон танҳо барои соҳибкор',
+    suppliersLockedDesc: 'Дар режими фурӯшанда дидани қарз ва ҳисоббаробаркунии яклухтфурӯшон баста аст. Рӯйхати харид боз мемонад.',
+
+    loadMoreItems: (step, remaining) => `Бештар нишон додан (+${Math.min(step, remaining)})`,
+    showingItemsCount: (shown, total) => `${shown} аз ${total}`,
+    historySearchPlaceholder: 'Ҷустуҷӯ аз рӯи шарҳ...',
+
     reminderDebtTemplate: (name, shop, amount) =>
       `Ассалому алайкум, ${name}! Аз мағозаи «${shop}» хотиррасон мекунем: бақияи қарзи шумо ${amount} сомонӣ мебошад. Ташаккур!`,
     reminderZeroTemplate: (name, shop) =>
@@ -1514,6 +1595,46 @@ export const translations: Record<Language, TranslationDict> = {
     publicCabinetHistoryEmpty: 'Операций пока нет',
     publicCabinetFooterBrand: 'Учёт ведётся в Daftarcha',
     publicCabinetFooterCta: 'Попробовать для своего магазина',
+
+    txDateLabel: 'Дата операции',
+    txDateOther: 'Другая дата',
+    txModalEditDebtTitle: 'Редактировать долг',
+    txModalEditPaymentTitle: 'Редактировать возврат',
+    supplierModalEditGoodsTitle: 'Редактировать приём товара',
+    supplierModalEditPaidTitle: 'Редактировать оплату поставщику',
+    cashModalEditIncomeTitle: 'Редактировать приход',
+    cashModalEditExpenseTitle: 'Редактировать расход',
+    txUpdatedToast: 'Запись обновлена',
+    supplierTxUpdatedToast: 'Операция обновлена',
+    cashUpdatedToast: 'Запись кассы обновлена',
+
+    txStatusClosed: (ddmm) => `Закрыто ${ddmm}`,
+    txStatusClosedNoDate: 'Закрыто',
+    txStatusRemainingDays: (days, ddmm) => `Осталось ${days} дн. (до ${ddmm})`,
+    txStatusDueToday: 'Срок сегодня',
+    txStatusOverdueDays: (days, ddmm) => `Просрочено ${days} дн. (с ${ddmm})`,
+    txStatusOpen: 'Открыт',
+    txStatusPaidOn: (ddmm) => `Оплачено ${ddmm}`,
+    txStatusPartialLeft: (amount) => `Ост.: ${amount}`,
+
+    swipeEditLabel: 'Изменить',
+    swipeDeleteLabel: 'Удалить',
+    swipeHint: 'Свайп вправо — изменить · влево — удалить',
+
+    sellerEditPolicyLabel: 'Редактирование и удаление для продавца',
+    sellerEditPolicyHint: 'Какие записи продавец может исправлять или удалять свайпом.',
+    sellerEditPolicyNone: 'Запрещено',
+    sellerEditPolicyOwn15m: 'Свои до 15 мин',
+    sellerEditPolicyAll: 'Разрешено',
+    sellerStrictPrivacyLabel: 'Строгий режим (скрывать долги клиентов)',
+    sellerStrictPrivacyHint: 'В режиме продавца скрывает даже долги и истории отдельных клиентов.',
+    sellerPolicySavedToast: 'Настройки доступа сохранены',
+    suppliersLockedTitle: 'Поставщики доступны только владельцу',
+    suppliersLockedDesc: 'В режиме продавца долги и расчёты с оптовиками скрыты. Список закупок остаётся открытым.',
+
+    loadMoreItems: (step, remaining) => `Показать ещё (+${Math.min(step, remaining)})`,
+    showingItemsCount: (shown, total) => `${shown} из ${total}`,
+    historySearchPlaceholder: 'Поиск по комментарию...',
 
     reminderDebtTemplate: (name, shop, amount) =>
       `Ассалому алайкум, ${name}! Напоминаем из магазина «${shop}»: ваш текущий баланс составляет ${amount} сомони. Спасибо!`,

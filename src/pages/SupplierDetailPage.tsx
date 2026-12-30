@@ -1,16 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowLeft,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  Lock,
   PackagePlus,
   Pencil,
   Phone,
+  Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { FifoStatusBadge } from '../components/FifoStatusBadge';
+import { SwipeableRow } from '../components/SwipeableRow';
 import { useSecurity } from '../context/SecurityContext';
+import { TX_PAGE_SIZE, type ListPageMeta } from '../hooks/useDaftarcha';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type {
@@ -20,16 +27,20 @@ import type {
   SupplierTransactionType,
 } from '../types';
 import { formatDueDateLabel, getSupplierDueStatus } from '../utils/finance';
+import { computeFifoStatuses } from '../utils/transactionStatus';
 import { formatTajikPhone, formatTelHref } from '../utils/whatsapp';
 
 interface SupplierDetailPageProps {
   supplier: Supplier | undefined;
   transactions: SupplierTransaction[];
+  txMeta?: ListPageMeta;
   language: Language;
   isSaving: boolean;
   onBack: () => void;
-  onLoadTransactions: (supplierId: string) => void | Promise<void>;
+  onLoadTransactions: (supplierId: string, opts?: { search?: string }) => void | Promise<void>;
+  onLoadMoreTransactions: (supplierId: string) => void | Promise<void>;
   onOpenTransaction: (type: SupplierTransactionType) => void;
+  onEditTransaction: (tx: SupplierTransaction) => void;
   onEditSupplier: (supplier: Supplier) => void;
   onDeleteSupplier: (supplierId: string) => Promise<boolean>;
   onDeleteTransaction: (supplierId: string, transactionId: string) => Promise<boolean>;
@@ -39,28 +50,96 @@ interface SupplierDetailPageProps {
 export function SupplierDetailPage({
   supplier,
   transactions,
+  txMeta,
   language,
   isSaving,
   onBack,
   onLoadTransactions,
+  onLoadMoreTransactions,
   onOpenTransaction,
+  onEditTransaction,
   onEditSupplier,
   onDeleteSupplier,
   onDeleteTransaction,
   onRequestUnlockOwner,
 }: SupplierDetailPageProps) {
   const t = translations[language];
-  const { isSeller, hideDetailAmounts } = useSecurity();
+  const { isSeller, hideSupplierAmounts, canModifyRecord } = useSecurity();
+  const historySearchId = useId();
   const [txToDelete, setTxToDelete] = useState<SupplierTransaction | null>(null);
   const [confirmDeleteSupplier, setConfirmDeleteSupplier] = useState(false);
+  const [historySearch, setHistorySearch] = useState('');
 
   const supplierId = supplier?.id;
 
   useEffect(() => {
-    if (supplierId) {
-      void onLoadTransactions(supplierId);
-    }
-  }, [supplierId, onLoadTransactions]);
+    setHistorySearch('');
+  }, [supplierId]);
+
+  useEffect(() => {
+    if (!supplierId || isSeller) return;
+    const timer = window.setTimeout(() => {
+      void onLoadTransactions(supplierId, { search: historySearch });
+    }, historySearch ? 180 : 0);
+    return () => window.clearTimeout(timer);
+  }, [supplierId, historySearch, isSeller, onLoadTransactions]);
+
+  const fifoStatuses = useMemo(() => {
+    if (!supplier) return new Map();
+    const isComplete = !txMeta?.hasMore && historySearch.trim().length === 0;
+    return computeFifoStatuses(transactions, {
+      currentBalance: supplier.balance,
+      isCompleteHistory: isComplete,
+    });
+  }, [transactions, supplier, txMeta?.hasMore, historySearch]);
+
+  if (isSeller) {
+    return (
+      <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-10 safe-top">
+        <header className="mb-4 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHapticImpact('light');
+              onBack();
+            }}
+            aria-label={t.back}
+            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition-colors hover:bg-[var(--surface-subtle)] active:scale-95"
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <h1 className="text-lg font-extrabold text-[var(--text)]">
+            {t.procurementTabSuppliers}
+          </h1>
+        </header>
+
+        <main className="flex flex-1 flex-col items-center justify-center py-10">
+          <div className="app-card flex w-full flex-col items-center rounded-3xl p-7 text-center">
+            <span className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-3xl bg-amber-500/15 text-amber-600 dark:text-amber-300">
+              <Lock className="h-8 w-8" aria-hidden="true" />
+            </span>
+            <h2 className="text-lg font-extrabold tracking-tight text-[var(--text)]">
+              {t.suppliersLockedTitle}
+            </h2>
+            <p className="mt-2 max-w-[32ch] text-sm leading-relaxed text-[var(--text-muted)]">
+              {t.suppliersLockedDesc}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticImpact('medium');
+                onRequestUnlockOwner?.(t.ownerOnlyHint);
+              }}
+              className="mt-6 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-accent)] px-5 text-sm font-bold text-[var(--accent-text)] shadow-sm transition-all hover:bg-[var(--accent-hover)] active:scale-[0.98]"
+            >
+              <Lock className="h-4.5 w-4.5" aria-hidden="true" />
+              <span>{t.enterOwnerPinBtn}</span>
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   if (!supplier) {
     return (
@@ -82,6 +161,9 @@ export function SupplierDetailPage({
   const dueStatus = getSupplierDueStatus(supplier);
   const formattedPhone = formatTajikPhone(supplier.phone);
   const telHref = formatTelHref(supplier.phone);
+  const totalCount = txMeta?.total ?? transactions.length;
+  const remainingCount = Math.max(0, totalCount - transactions.length);
+  const showHistorySearch = totalCount > 10 || historySearch.trim().length > 0;
 
   return (
     <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-10 safe-top">
@@ -112,15 +194,10 @@ export function SupplierDetailPage({
         <button
           type="button"
           onClick={() => {
-            if (isSeller) {
-              triggerHapticNotification('warning');
-              onRequestUnlockOwner?.(t.ownerOnlyHint);
-              return;
-            }
             triggerHapticImpact('light');
             onEditSupplier(supplier);
           }}
-          aria-label={isSeller ? t.ownerOnlyHint : t.edit}
+          aria-label={t.edit}
           className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition-colors hover:bg-[var(--surface-subtle)] active:scale-95"
         >
           <Pencil className="h-4.5 w-4.5" aria-hidden="true" />
@@ -150,7 +227,9 @@ export function SupplierDetailPage({
             hasDebt ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
           }`}
         >
-          {hideDetailAmounts ? t.maskedAmount : formatSomoni(Math.abs(supplier.balance), language)}
+          {hideSupplierAmounts
+            ? t.maskedAmount
+            : formatSomoni(Math.abs(supplier.balance), language)}
         </p>
         <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
           {!hasDebt && (
@@ -211,112 +290,180 @@ export function SupplierDetailPage({
       {/* History */}
       <section className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-sm font-bold text-[var(--text)]">{t.historyTitle}</h2>
+          <div>
+            <h2 className="text-sm font-bold text-[var(--text)]">{t.historyTitle}</h2>
+            {transactions.length > 0 && (
+              <p className="text-[11px] text-[var(--text-muted)]">{t.swipeHint}</p>
+            )}
+          </div>
           <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
-            {t.historyCount(transactions.length)}
+            {txMeta?.hasMore
+              ? t.showingItemsCount(transactions.length, totalCount)
+              : t.historyCount(totalCount)}
           </span>
         </div>
 
+        {showHistorySearch && (
+          <div className="relative flex items-center">
+            <Search
+              className="pointer-events-none absolute left-3 h-4 w-4 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              id={historySearchId}
+              type="search"
+              inputMode="search"
+              placeholder={t.historySearchPlaceholder}
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              className="min-h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)]/75"
+            />
+            {historySearch && (
+              <button
+                type="button"
+                onClick={() => setHistorySearch('')}
+                aria-label={t.searchClear}
+                className="absolute right-0 inline-flex h-10 w-10 items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+
         {transactions.length === 0 ? (
           <div className="app-card rounded-2xl px-5 py-8 text-center">
-            <p className="text-sm font-bold text-[var(--text)]">{t.historyEmptyTitle}</p>
-            <p className="mt-1 text-xs text-[var(--text-muted)]">{t.historyEmptyHint}</p>
+            <p className="text-sm font-bold text-[var(--text)]">
+              {historySearch.trim() ? t.emptyFilteredTitle : t.historyEmptyTitle}
+            </p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              {historySearch.trim() ? t.emptyFilteredHint : t.historyEmptyHint}
+            </p>
           </div>
         ) : (
-          <ul className="flex flex-col gap-2">
-            {transactions.map((tx) => {
-              const isGoods = tx.type === 'goods_received';
-              return (
-                <li
-                  key={tx.id}
-                  className="app-card flex items-center gap-3 rounded-2xl p-3.5"
-                >
-                  <div
-                    aria-hidden="true"
-                    className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
-                      isGoods
-                        ? 'bg-[var(--danger-soft)] text-[var(--danger-ink)]'
-                        : 'bg-[var(--success-soft)] text-[var(--success-ink)]'
-                    }`}
-                  >
-                    {isGoods ? (
-                      <PackagePlus className="h-5 w-5" />
-                    ) : (
-                      <ArrowDownLeft className="h-5 w-5" />
-                    )}
-                  </div>
+          <>
+            <ul className="flex flex-col gap-2">
+              {transactions.map((tx) => {
+                const isGoods = tx.type === 'goods_received';
+                const canModify = canModifyRecord(tx);
+                const fifo = fifoStatuses.get(tx.id);
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-semibold text-[var(--text)]">
-                        {tx.comment ||
-                          (isGoods ? t.supplierTxGoodsLabel : t.supplierTxPaidLabel)}
-                      </span>
-                      {tx.created_by_role === 'seller' && (
-                        <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-400/20 dark:text-amber-300">
-                          {t.roleSellerTag}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      {isGoods ? t.supplierTxGoodsLabel : t.supplierTxPaidLabel} ·{' '}
-                      {formatDateTime(tx.created_at, language)}
-                    </div>
-                  </div>
-
-                  <div
-                    className={`shrink-0 text-base font-extrabold tabular-nums ${
-                      isGoods ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
-                    }`}
-                  >
-                    {hideDetailAmounts
-                      ? t.maskedAmount
-                      : `${isGoods ? '+' : '−'}${formatSomoni(tx.amount, language)}`}
-                  </div>
-
-                  {!isSeller && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHapticImpact('light');
-                        setTxToDelete(tx);
+                return (
+                  <li key={tx.id} className="overflow-hidden rounded-2xl">
+                    <SwipeableRow
+                      canEdit={canModify}
+                      canDelete={canModify}
+                      editLabel={t.swipeEditLabel}
+                      deleteLabel={t.swipeDeleteLabel}
+                      onEdit={() => onEditTransaction(tx)}
+                      onDelete={() => setTxToDelete(tx)}
+                      onLockedAction={() => {
+                        triggerHapticNotification('warning');
+                        onRequestUnlockOwner?.(t.ownerOnlyHint);
                       }}
-                      aria-label={t.txDeleteAria}
-                      className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] active:scale-95"
                     >
-                      <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                      <div className="app-card flex items-center gap-3 rounded-2xl p-3.5">
+                        <div
+                          aria-hidden="true"
+                          className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                            isGoods
+                              ? 'bg-[var(--danger-soft)] text-[var(--danger-ink)]'
+                              : 'bg-[var(--success-soft)] text-[var(--success-ink)]'
+                          }`}
+                        >
+                          {isGoods ? (
+                            <PackagePlus className="h-5 w-5" />
+                          ) : (
+                            <ArrowDownLeft className="h-5 w-5" />
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-semibold text-[var(--text)]">
+                              {tx.comment ||
+                                (isGoods ? t.supplierTxGoodsLabel : t.supplierTxPaidLabel)}
+                            </span>
+                            {tx.created_by_role === 'seller' && (
+                              <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-400/20 dark:text-amber-300">
+                                {t.roleSellerTag}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-xs text-[var(--text-muted)]">
+                            {isGoods ? t.supplierTxGoodsLabel : t.supplierTxPaidLabel} ·{' '}
+                            {formatDateTime(tx.created_at, language)}
+                          </div>
+                          <FifoStatusBadge
+                            status={fifo}
+                            lang={language}
+                            hideAmounts={hideSupplierAmounts}
+                          />
+                        </div>
+
+                        <div
+                          className={`shrink-0 text-right text-base font-extrabold tabular-nums ${
+                            isGoods ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
+                          }`}
+                        >
+                          {hideSupplierAmounts
+                            ? t.maskedAmount
+                            : `${isGoods ? '+' : '−'}${formatSomoni(tx.amount, language)}`}
+                        </div>
+                      </div>
+                    </SwipeableRow>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {txMeta?.hasMore && (
+              <button
+                type="button"
+                disabled={txMeta.isLoadingMore}
+                onClick={() => {
+                  triggerHapticImpact('light');
+                  void onLoadMoreTransactions(supplier.id);
+                }}
+                className="mt-1 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-bold text-[var(--color-accent)] shadow-sm transition-all hover:bg-[var(--surface-subtle)] active:scale-[0.98] disabled:opacity-60"
+              >
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {txMeta.isLoadingMore
+                    ? t.loading
+                    : t.loadMoreItems(TX_PAGE_SIZE, remainingCount)}
+                </span>
+              </button>
+            )}
+          </>
         )}
       </section>
 
       {/* Delete Supplier (Owner only) */}
-      {!isSeller && (
-        <div className="mt-7 flex justify-center">
-          <button
-            type="button"
-            onClick={() => {
-              triggerHapticImpact('light');
-              setConfirmDeleteSupplier(true);
-            }}
-            className="inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 text-sm font-semibold text-[var(--danger-ink)] transition-colors hover:bg-[var(--danger-soft)] active:scale-95"
-          >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
-            <span>{t.supplierDeleteBtn}</span>
-          </button>
-        </div>
-      )}
+      <div className="mt-7 flex justify-center">
+        <button
+          type="button"
+          onClick={() => {
+            triggerHapticImpact('light');
+            setConfirmDeleteSupplier(true);
+          }}
+          className="inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 text-sm font-semibold text-[var(--danger-ink)] transition-colors hover:bg-[var(--danger-soft)] active:scale-95"
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+          <span>{t.supplierDeleteBtn}</span>
+        </button>
+      </div>
 
       <ConfirmDialog
         open={Boolean(txToDelete)}
         title={t.supplierTxDeleteTitle}
         body={
           txToDelete
-            ? t.supplierTxDeleteBody(formatSomoni(txToDelete.amount, language))
+            ? t.supplierTxDeleteBody(
+                hideSupplierAmounts
+                  ? t.maskedAmount
+                  : formatSomoni(txToDelete.amount, language),
+              )
             : ''
         }
         confirmLabel={t.delete}

@@ -2,6 +2,14 @@ export type Language = 'tg' | 'ru';
 
 export type UserRole = 'owner' | 'seller';
 
+export type SellerEditPolicy = 'none' | 'own_15m' | 'all';
+
+export interface PagedResult<T> {
+  items: T[];
+  total: number;
+  hasMore: boolean;
+}
+
 export type TransactionType = 'debt' | 'payment';
 
 export type CustomerFilter = 'all' | 'debt' | 'due_today' | 'overdue' | 'paid';
@@ -53,6 +61,8 @@ export interface Shop {
   language: Language;
   owner_pin_hash?: string | null;
   privacy_mode_default?: boolean;
+  seller_edit_policy?: SellerEditPolicy;
+  seller_strict_privacy?: boolean;
   payment_bank?: PaymentBank | null;
   payment_phone?: string | null;
   payment_card?: string | null;
@@ -87,6 +97,7 @@ export interface Transaction {
   type: TransactionType;
   amount: number;
   comment: string;
+  due_date?: string | null;
   created_by_role: UserRole;
   created_at: string;
   /** True when waiting in offline queue to sync to Supabase */
@@ -162,6 +173,14 @@ export interface CreateTransactionInput {
   comment?: string;
   created_by_role?: UserRole;
   due_date?: string | null;
+  created_at?: string;
+}
+
+export interface UpdateTransactionInput {
+  amount?: number;
+  comment?: string;
+  due_date?: string | null;
+  created_at?: string;
 }
 
 export interface CashEntry {
@@ -184,6 +203,15 @@ export interface CreateCashEntryInput {
   amount: number;
   comment?: string;
   created_by_role?: UserRole;
+  created_at?: string;
+}
+
+export interface UpdateCashEntryInput {
+  amount?: number;
+  payment_method?: PaymentMethod;
+  category?: CashCategory;
+  comment?: string;
+  created_at?: string;
 }
 
 export interface Supplier {
@@ -205,6 +233,7 @@ export interface SupplierTransaction {
   type: SupplierTransactionType;
   amount: number;
   comment: string;
+  due_date?: string | null;
   created_by_role: UserRole;
   created_at: string;
 }
@@ -231,6 +260,14 @@ export interface CreateSupplierTransactionInput {
   comment?: string;
   created_by_role?: UserRole;
   due_date?: string | null;
+  created_at?: string;
+}
+
+export interface UpdateSupplierTransactionInput {
+  amount?: number;
+  comment?: string;
+  due_date?: string | null;
+  created_at?: string;
 }
 
 export interface ShoppingItem {

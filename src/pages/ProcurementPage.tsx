@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardList,
+  Lock,
   MessageCircle,
   Plus,
   Trash2,
@@ -69,7 +70,7 @@ export function ProcurementPage({
   onNotify,
 }: ProcurementPageProps) {
   const t = translations[language];
-  const { hideSummaryAmounts, hideDetailAmounts, isSeller } = useSecurity();
+  const { hideSummaryAmounts, hideSupplierAmounts, isSeller } = useSecurity();
   const { isVisible: fabVisible } = useScrollDirection();
   const itemInputId = useId();
   const qtyInputId = useId();
@@ -200,11 +201,17 @@ export function ProcurementPage({
               : 'text-[var(--text-muted)] hover:text-[var(--text)]'
           }`}
         >
-          <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          {isSeller ? (
+            <Lock className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          ) : (
+            <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          )}
           <span>{t.procurementTabSuppliers}</span>
-          <span className="rounded-full bg-[var(--border)]/60 px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] tabular-nums">
-            {supplierStats.total}
-          </span>
+          {!isSeller && (
+            <span className="rounded-full bg-[var(--border)]/60 px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] tabular-nums">
+              {supplierStats.total}
+            </span>
+          )}
         </button>
       </div>
 
@@ -356,10 +363,37 @@ export function ProcurementPage({
         </main>
       )}
 
-      {/* Sub-tab B: Suppliers */}
-      {subTab === 'suppliers' && (
+      {/* Sub-tab B: Suppliers (Locked for Seller — Owner PIN required) */}
+      {subTab === 'suppliers' && isSeller && (
+        <main className="flex flex-1 flex-col items-center justify-center py-8">
+          <div className="app-card flex w-full flex-col items-center rounded-3xl p-7 text-center">
+            <span className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-3xl bg-amber-500/15 text-amber-600 dark:text-amber-300">
+              <Lock className="h-8 w-8" aria-hidden="true" />
+            </span>
+            <h2 className="text-lg font-extrabold tracking-tight text-[var(--text)]">
+              {t.suppliersLockedTitle}
+            </h2>
+            <p className="mt-2 max-w-[32ch] text-sm leading-relaxed text-[var(--text-muted)]">
+              {t.suppliersLockedDesc}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticImpact('medium');
+                onRequestUnlockOwner?.(t.ownerOnlyHint);
+              }}
+              className="mt-6 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-accent)] px-5 text-sm font-bold text-[var(--accent-text)] shadow-sm transition-all hover:bg-[var(--accent-hover)] active:scale-[0.98]"
+            >
+              <Lock className="h-4.5 w-4.5" aria-hidden="true" />
+              <span>{t.enterOwnerPinBtn}</span>
+            </button>
+          </div>
+        </main>
+      )}
+
+      {subTab === 'suppliers' && !isSeller && (
         <main className="flex flex-1 flex-col gap-3">
-          {/* Owed to Suppliers Banner (always masked for seller) */}
+          {/* Owed to Suppliers Banner (always masked for seller / owner Eye) */}
           <section
             aria-label={t.suppliersOwedTotalLabel}
             className="rounded-3xl border border-amber-500/30 bg-gradient-to-br from-amber-600 to-orange-700 p-5 text-white shadow-md"
@@ -508,7 +542,7 @@ export function ProcurementPage({
                             hasDebt ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
                           }`}
                         >
-                          {hideDetailAmounts
+                          {hideSupplierAmounts
                             ? t.maskedAmount
                             : formatSomoni(Math.abs(sup.balance), language)}
                         </div>

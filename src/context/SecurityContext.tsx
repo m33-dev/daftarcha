@@ -7,12 +7,16 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { Shop, UserRole } from '../types';
+import type { SellerEditPolicy, Shop, UserRole } from '../types';
 
 const PRIVACY_STORAGE_KEY = 'daftarcha_privacy_v1';
 const ROLE_STORAGE_KEY = 'daftarcha_role_v1';
 const PIN_HASH_STORAGE_KEY = 'daftarcha_pin_hash_v1';
+const SELLER_EDIT_POLICY_KEY = 'daftarcha_seller_edit_policy_v1';
+const SELLER_STRICT_PRIVACY_KEY = 'daftarcha_seller_strict_privacy_v1';
+const SELLER_RECENT_CREATED_KEY = 'daftarcha_seller_recent_created_v1';
 const PIN_SALT = 'daftarcha::v3::pin::';
+const SELLER_EDIT_WINDOW_MS = 15 * 60 * 1000;
 
 export async function hashPin(pin: string): Promise<string> {
   const salted = `${PIN_SALT}${pin}`;
@@ -70,6 +74,50 @@ function readStoredRole(hasPin: boolean): UserRole {
   }
 }
 
+function readStoredEditPolicy(): SellerEditPolicy {
+  try {
+    const raw = window.localStorage.getItem(SELLER_EDIT_POLICY_KEY);
+    if (raw === 'none' || raw === 'own_15m' || raw === 'all') return raw;
+  } catch {
+    // ignore
+  }
+  return 'own_15m';
+}
+
+function readRecentSellerCreatedMap(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(SELLER_RECENT_CREATED_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    const now = Date.now();
+    const fresh: Record<string, number> = {};
+    for (const [id, ts] of Object.entries(parsed)) {
+      if (typeof ts === 'number' && now - ts <= SELLER_EDIT_WINDOW_MS * 2) {
+        fresh[id] = ts;
+      }
+    }
+    return fresh;
+  } catch {
+    return {};
+  }
+}
+
+export function markSellerCreatedRecord(recordId: string): void {
+  try {
+    const current = readRecentSellerCreatedMap();
+    current[recordId] = Date.now();
+    window.localStorage.setItem(SELLER_RECENT_CREATED_KEY, JSON.stringify(current));
+  } catch {
+    // ignore
+  }
+}
+
+export interface ModifiableRecord {
+  id?: string;
+  created_by_role?: UserRole;
+  created_at: string;
+}
+
 interface SecurityContextValue {
   /** Owner's personal privacy toggle state */
   privacyMode: boolean;
@@ -77,14 +125,25 @@ interface SecurityContextValue {
   isPrivacyLocked: boolean;
   /** True when aggregate business KPI totals must be masked (always true for seller, or when owner enables Eye) */
   hideSummaryAmounts: boolean;
-  /** True when individual customer/supplier/transaction row amounts are masked (owner Eye toggle only; seller always sees individual customer & shift items) */
+  /** True when individual customer balances/history must be masked (seller strict privacy OR owner Eye toggle) */
+  hideCustomerAmounts: boolean;
+  /** Backward-compatible alias for hideCustomerAmounts */
   hideDetailAmounts: boolean;
+  /** True when Cashbox row amounts must be masked (always true in Seller blind-cashbox mode OR owner Eye toggle) */
+  hideCashAmounts: boolean;
+  /** True when Supplier totals/balances/history must be masked (always true in Seller mode OR owner Eye toggle) */
+  hideSupplierAmounts: boolean;
   role: UserRole;
   pinHash: string | null;
   hasPin: boolean;
   isSeller: boolean;
+  sellerEditPolicy: SellerEditPolicy;
+  sellerStrictPrivacy: boolean;
   togglePrivacyMode: () => boolean;
   setPrivacyMode: (enabled: boolean) => void;
+  setSellerEditPolicy: (policy: SellerEditPolicy) => void;
+  setSellerStrictPrivacy: (strict: boolean) => void;
+  canModifyRecord: (record: ModifiableRecord) => boolean;
   setupPin: (pin4: string) => Promise<string>;
   setupPinAndSwitchToSeller: (pin4: string) => Promise<string>;
   clearPin: () => void;
@@ -102,11 +161,19 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
     readBoolStorage(PRIVACY_STORAGE_KEY, false),
   );
   const [role, setRole] = useState<UserRole>(() => readStoredRole(Boolean(readStoredPinHash())));
+  const [sellerEditPolicy, setSellerEditPolicyState] =
+    useState<SellerEditPolicy>(readStoredEditPolicy);
+  const [sellerStrictPrivacy, setSellerStrictPrivacyState] = useState<boolean>(() =>
+    readBoolStorage(SELLER_STRICT_PRIVACY_KEY, false),
+  );
 
   const isSeller = role === 'seller';
   const isPrivacyLocked = isSeller;
   const hideSummaryAmounts = isPrivacyLocked || ownerPrivacyMode;
-  const hideDetailAmounts = !isSeller && ownerPrivacyMode;
+  const hideCustomerAmounts = (isSeller && sellerStrictPrivacy) || (!isSeller && ownerPrivacyMode);
+  const hideDetailAmounts = hideCustomerAmounts;
+  const hideCashAmounts = isSeller || ownerPrivacyMode;
+  const hideSupplierAmounts = isSeller || ownerPrivacyMode;
 
   useEffect(() => {
     try {
@@ -136,6 +203,22 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
     }
   }, [pinHash]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SELLER_EDIT_POLICY_KEY, sellerEditPolicy);
+    } catch {
+      // ignore
+    }
+  }, [sellerEditPolicy]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SELLER_STRICT_PRIVACY_KEY, String(sellerStrictPrivacy));
+    } catch {
+      // ignore
+    }
+  }, [sellerStrictPrivacy]);
+
   const togglePrivacyMode = useCallback((): boolean => {
     // Sellers cannot unlock or toggle aggregate privacy mode
     if (role === 'seller') return false;
@@ -149,6 +232,48 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
       setOwnerPrivacyMode(enabled);
     },
     [role],
+  );
+
+  const setSellerEditPolicy = useCallback(
+    (policy: SellerEditPolicy) => {
+      if (role === 'seller') return;
+      setSellerEditPolicyState(policy);
+    },
+    [role],
+  );
+
+  const setSellerStrictPrivacy = useCallback(
+    (strict: boolean) => {
+      if (role === 'seller') return;
+      setSellerStrictPrivacyState(strict);
+    },
+    [role],
+  );
+
+  const canModifyRecord = useCallback(
+    (record: ModifiableRecord): boolean => {
+      if (role !== 'seller') return true;
+      if (sellerEditPolicy === 'none') return false;
+      if (sellerEditPolicy === 'all') return true;
+
+      // 'own_15m': seller may edit/delete only records created by seller within the last 15 minutes
+      if (record.created_by_role !== 'seller') return false;
+      const now = Date.now();
+      const createdMs = Date.parse(record.created_at);
+      if (!Number.isNaN(createdMs) && now - createdMs <= SELLER_EDIT_WINDOW_MS) {
+        return true;
+      }
+      // Also honor wall-clock creation timestamp for records just created with a backdated operation date
+      if (record.id) {
+        const recentMap = readRecentSellerCreatedMap();
+        const wallTs = recentMap[record.id];
+        if (typeof wallTs === 'number' && now - wallTs <= SELLER_EDIT_WINDOW_MS) {
+          return true;
+        }
+      }
+      return false;
+    },
+    [role, sellerEditPolicy],
   );
 
   const setupPin = useCallback(async (pin4: string): Promise<string> => {
@@ -200,6 +325,16 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
     if (shop.owner_pin_hash) {
       setPinHash(shop.owner_pin_hash);
     }
+    if (
+      shop.seller_edit_policy === 'none' ||
+      shop.seller_edit_policy === 'own_15m' ||
+      shop.seller_edit_policy === 'all'
+    ) {
+      setSellerEditPolicyState(shop.seller_edit_policy);
+    }
+    if (typeof shop.seller_strict_privacy === 'boolean') {
+      setSellerStrictPrivacyState(shop.seller_strict_privacy);
+    }
     try {
       const hasLocalPrivacy = window.localStorage.getItem(PRIVACY_STORAGE_KEY) !== null;
       if (!hasLocalPrivacy && typeof shop.privacy_mode_default === 'boolean') {
@@ -215,13 +350,21 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
       privacyMode: ownerPrivacyMode,
       isPrivacyLocked,
       hideSummaryAmounts,
+      hideCustomerAmounts,
       hideDetailAmounts,
+      hideCashAmounts,
+      hideSupplierAmounts,
       role,
       pinHash,
       hasPin: Boolean(pinHash),
       isSeller,
+      sellerEditPolicy,
+      sellerStrictPrivacy,
       togglePrivacyMode,
       setPrivacyMode,
+      setSellerEditPolicy,
+      setSellerStrictPrivacy,
+      canModifyRecord,
       setupPin,
       setupPinAndSwitchToSeller,
       clearPin,
@@ -234,12 +377,20 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
       ownerPrivacyMode,
       isPrivacyLocked,
       hideSummaryAmounts,
+      hideCustomerAmounts,
       hideDetailAmounts,
+      hideCashAmounts,
+      hideSupplierAmounts,
       role,
       pinHash,
       isSeller,
+      sellerEditPolicy,
+      sellerStrictPrivacy,
       togglePrivacyMode,
       setPrivacyMode,
+      setSellerEditPolicy,
+      setSellerStrictPrivacy,
+      canModifyRecord,
       setupPin,
       setupPinAndSwitchToSeller,
       clearPin,

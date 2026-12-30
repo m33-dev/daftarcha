@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSecurity } from '../context/SecurityContext';
+import { markSellerCreatedRecord, useSecurity } from '../context/SecurityContext';
 import { formatSomoni, translations } from '../i18n/translations';
 import { IS_DEMO_MODE } from '../lib/supabase';
 import { getTelegramUser, triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import * as storage from '../services/storage';
 import type {
   CashEntry,
+  CashPeriod,
   CreateCashEntryInput,
   CreateCustomerInput,
   CreateShoppingItemInput,
   CreateSupplierInput,
   Customer,
   Language,
+  SellerEditPolicy,
   Shop,
   ShoppingItem,
   Supplier,
@@ -19,13 +21,30 @@ import type {
   SupplierTransactionType,
   Transaction,
   TransactionType,
+  UpdateCashEntryInput,
   UpdateCustomerInput,
   UpdateSupplierInput,
+  UpdateSupplierTransactionInput,
+  UpdateTransactionInput,
 } from '../types';
 import { roundMoney } from '../utils/finance';
 import { useNetworkStatus } from './useNetworkStatus';
 
 const LANG_STORAGE_KEY = 'daftarcha_lang';
+export const TX_PAGE_SIZE = 15;
+export const CASH_PAGE_SIZE = 20;
+
+export interface ListPageMeta {
+  total: number;
+  hasMore: boolean;
+  isLoading: boolean;
+  isLoadingMore: boolean;
+  search: string;
+}
+
+export interface CashFeedMeta extends ListPageMeta {
+  period: CashPeriod;
+}
 
 function readInitialLanguage(): Language {
   try {
@@ -51,6 +70,22 @@ function sortByUpdatedDesc<T extends { updated_at: string }>(list: T[]): T[] {
   );
 }
 
+function sortByCreatedDesc<T extends { created_at: string }>(list: T[]): T[] {
+  return [...list].sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+  );
+}
+
+function mergeUniqueById<T extends { id: string; created_at: string }>(
+  existing: T[],
+  incoming: T[],
+): T[] {
+  const map = new Map<string, T>();
+  for (const item of existing) map.set(item.id, item);
+  for (const item of incoming) map.set(item.id, item);
+  return sortByCreatedDesc(Array.from(map.values()));
+}
+
 function sortShoppingItems(items: ShoppingItem[]): ShoppingItem[] {
   return [...items].sort((a, b) => {
     if (a.is_bought !== b.is_bought) return a.is_bought ? 1 : -1;
@@ -67,11 +102,22 @@ export function useDaftarcha() {
   const [transactionsByCustomer, setTransactionsByCustomer] = useState<
     Record<string, Transaction[]>
   >({});
+  const [customerTxMeta, setCustomerTxMeta] = useState<Record<string, ListPageMeta>>({});
   const [cashEntries, setCashEntries] = useState<CashEntry[]>([]);
+  const [cashFeed, setCashFeed] = useState<CashEntry[]>([]);
+  const [cashFeedMeta, setCashFeedMeta] = useState<CashFeedMeta>({
+    total: 0,
+    hasMore: false,
+    isLoading: false,
+    isLoadingMore: false,
+    search: '',
+    period: 'today',
+  });
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [transactionsBySupplier, setTransactionsBySupplier] = useState<
     Record<string, SupplierTransaction[]>
   >({});
+  const [supplierTxMeta, setSupplierTxMeta] = useState<Record<string, ListPageMeta>>({});
   const [shoppingList, setShoppingList] = useState<ShoppingItem[]>([]);
 
   const [language, setLanguageState] = useState<Language>(readInitialLanguage);
@@ -85,6 +131,29 @@ export function useDaftarcha() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
+  const cashFeedQueryRef = useRef<{ period: CashPeriod; search: string }>({
+    period: 'today',
+    search: '',
+  });
+  const customerTxMetaRef = useRef<Record<string, ListPageMeta>>({});
+  const supplierTxMetaRef = useRef<Record<string, ListPageMeta>>({});
+  const transactionsByCustomerRef = useRef<Record<string, Transaction[]>>({});
+  const transactionsBySupplierRef = useRef<Record<string, SupplierTransaction[]>>({});
+  const cashFeedRef = useRef<CashEntry[]>([]);
+
+  useEffect(() => {
+    customerTxMetaRef.current = customerTxMeta;
+    supplierTxMetaRef.current = supplierTxMeta;
+    transactionsByCustomerRef.current = transactionsByCustomer;
+    transactionsBySupplierRef.current = transactionsBySupplier;
+    cashFeedRef.current = cashFeed;
+  }, [
+    customerTxMeta,
+    supplierTxMeta,
+    transactionsByCustomer,
+    transactionsBySupplier,
+    cashFeed,
+  ]);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -111,14 +180,29 @@ export function useDaftarcha() {
   }, [language]);
 
   const loadShopCollections = useCallback(async (shopId: string) => {
-    const [custList, cashList, supList, shopItems] = await Promise.all([
+    const [custList, cashList, supList, shopItems, firstCashPage] = await Promise.all([
       storage.getCustomers(shopId),
       storage.getCashEntries(shopId),
       storage.getSuppliers(shopId),
       storage.getShoppingList(shopId),
+      storage.getCashEntriesPage(shopId, {
+        limit: CASH_PAGE_SIZE,
+        offset: 0,
+        period: cashFeedQueryRef.current.period,
+        search: cashFeedQueryRef.current.search,
+      }),
     ]);
     setCustomers(sortByUpdatedDesc(custList));
-    setCashEntries(cashList);
+    setCashEntries(sortByCreatedDesc(cashList));
+    setCashFeed(firstCashPage.items);
+    setCashFeedMeta({
+      total: firstCashPage.total,
+      hasMore: firstCashPage.hasMore,
+      isLoading: false,
+      isLoadingMore: false,
+      period: cashFeedQueryRef.current.period,
+      search: cashFeedQueryRef.current.search,
+    });
     setSuppliers(sortByUpdatedDesc(supList));
     setShoppingList(sortShoppingItems(shopItems));
   }, []);
@@ -138,6 +222,7 @@ export function useDaftarcha() {
         setShop(null);
         setCustomers([]);
         setCashEntries([]);
+        setCashFeed([]);
         setSuppliers([]);
         setShoppingList([]);
       }
@@ -168,6 +253,7 @@ export function useDaftarcha() {
         if (synced > 0) {
           await loadShopCollections(shop.id);
           setTransactionsByCustomer({});
+          setCustomerTxMeta({});
           triggerHapticNotification('success');
           showToast(translations[language].offlineSyncedToast);
         }
@@ -211,7 +297,9 @@ export function useDaftarcha() {
         hydrateFromShop(createdShop);
         await loadShopCollections(createdShop.id);
         setTransactionsByCustomer({});
+        setCustomerTxMeta({});
         setTransactionsBySupplier({});
+        setSupplierTxMeta({});
         triggerHapticNotification('success');
       } catch (err) {
         const msg = err instanceof Error ? err.message : translations[language].genericError;
@@ -246,7 +334,12 @@ export function useDaftarcha() {
   );
 
   const updateShopSecurity = useCallback(
-    async (patch: { owner_pin_hash?: string | null; privacy_mode_default?: boolean }) => {
+    async (patch: {
+      owner_pin_hash?: string | null;
+      privacy_mode_default?: boolean;
+      seller_edit_policy?: SellerEditPolicy;
+      seller_strict_privacy?: boolean;
+    }) => {
       if (!shop) return;
       try {
         const updated = await storage.updateShop(shop.id, patch);
@@ -286,17 +379,95 @@ export function useDaftarcha() {
     [shop, language, showToast],
   );
 
-  // --- Customers & Transactions ---
+  // --- Customers & Paginated Transactions ---
 
   const loadCustomerTransactions = useCallback(
-    async (customerId: string) => {
+    async (customerId: string, options?: { search?: string }) => {
+      const search = options?.search ?? '';
+      setCustomerTxMeta((prev) => ({
+        ...prev,
+        [customerId]: {
+          total: prev[customerId]?.total ?? 0,
+          hasMore: prev[customerId]?.hasMore ?? false,
+          isLoading: true,
+          isLoadingMore: false,
+          search,
+        },
+      }));
       try {
-        const txs = await storage.getTransactions(customerId);
+        const page = await storage.getTransactionsPage(customerId, {
+          limit: TX_PAGE_SIZE,
+          offset: 0,
+          search,
+        });
         setTransactionsByCustomer((prev) => ({
           ...prev,
-          [customerId]: txs,
+          [customerId]: page.items,
+        }));
+        setCustomerTxMeta((prev) => ({
+          ...prev,
+          [customerId]: {
+            total: page.total,
+            hasMore: page.hasMore,
+            isLoading: false,
+            isLoadingMore: false,
+            search,
+          },
         }));
       } catch {
+        setCustomerTxMeta((prev) => ({
+          ...prev,
+          [customerId]: {
+            ...(prev[customerId] ?? {
+              total: 0,
+              hasMore: false,
+              isLoadingMore: false,
+              search,
+            }),
+            isLoading: false,
+          },
+        }));
+        showToast(translations[language].genericError);
+      }
+    },
+    [language, showToast],
+  );
+
+  const loadMoreCustomerTransactions = useCallback(
+    async (customerId: string) => {
+      const currentMeta = customerTxMetaRef.current[customerId];
+      if (!currentMeta || !currentMeta.hasMore || currentMeta.isLoadingMore) return;
+      const currentList = transactionsByCustomerRef.current[customerId] ?? [];
+
+      setCustomerTxMeta((prev) => ({
+        ...prev,
+        [customerId]: { ...currentMeta, isLoadingMore: true },
+      }));
+      try {
+        const page = await storage.getTransactionsPage(customerId, {
+          limit: TX_PAGE_SIZE,
+          offset: currentList.length,
+          search: currentMeta.search,
+        });
+        setTransactionsByCustomer((prev) => ({
+          ...prev,
+          [customerId]: mergeUniqueById(prev[customerId] ?? [], page.items),
+        }));
+        setCustomerTxMeta((prev) => ({
+          ...prev,
+          [customerId]: {
+            total: page.total,
+            hasMore: page.hasMore,
+            isLoading: false,
+            isLoadingMore: false,
+            search: currentMeta.search,
+          },
+        }));
+      } catch {
+        setCustomerTxMeta((prev) => ({
+          ...prev,
+          [customerId]: { ...currentMeta, isLoadingMore: false },
+        }));
         showToast(translations[language].genericError);
       }
     },
@@ -314,10 +485,23 @@ export function useDaftarcha() {
           language,
           role,
         );
+        if (initialTransaction && role === 'seller') {
+          markSellerCreatedRecord(initialTransaction.id);
+        }
         setCustomers((prev) => sortByUpdatedDesc([customer, ...prev]));
         setTransactionsByCustomer((prev) => ({
           ...prev,
           [customer.id]: initialTransaction ? [initialTransaction] : [],
+        }));
+        setCustomerTxMeta((prev) => ({
+          ...prev,
+          [customer.id]: {
+            total: initialTransaction ? 1 : 0,
+            hasMore: false,
+            isLoading: false,
+            isLoadingMore: false,
+            search: '',
+          },
         }));
         triggerHapticNotification('success');
         showToast(translations[language].customerCreatedToast);
@@ -420,6 +604,11 @@ export function useDaftarcha() {
           delete next[customerId];
           return next;
         });
+        setCustomerTxMeta((prev) => {
+          const next = { ...prev };
+          delete next[customerId];
+          return next;
+        });
         triggerHapticNotification('success');
         showToast(translations[language].customerDeletedToast);
         return true;
@@ -442,6 +631,7 @@ export function useDaftarcha() {
       amount: number,
       comment: string,
       dueDate?: string | null,
+      createdAt?: string,
     ): Promise<boolean> => {
       if (!shop) return false;
       setIsSaving(true);
@@ -453,7 +643,12 @@ export function useDaftarcha() {
           comment,
           created_by_role: role,
           due_date: dueDate ?? null,
+          created_at: createdAt,
         });
+
+        if (role === 'seller') {
+          markSellerCreatedRecord(transaction.id);
+        }
 
         if (customer) {
           setCustomers((prev) =>
@@ -481,8 +676,16 @@ export function useDaftarcha() {
 
         setTransactionsByCustomer((prev) => ({
           ...prev,
-          [customerId]: [transaction, ...(prev[customerId] ?? [])],
+          [customerId]: sortByCreatedDesc([transaction, ...(prev[customerId] ?? [])]),
         }));
+        setCustomerTxMeta((prev) => {
+          const cur = prev[customerId];
+          if (!cur) return prev;
+          return {
+            ...prev,
+            [customerId]: { ...cur, total: cur.total + 1 },
+          };
+        });
 
         if (queued) {
           setPendingSyncCount(storage.getOfflineQueueCount());
@@ -505,6 +708,45 @@ export function useDaftarcha() {
     [shop, language, role, showToast],
   );
 
+  const editTransaction = useCallback(
+    async (
+      customerId: string,
+      transactionId: string,
+      patch: UpdateTransactionInput,
+    ): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        const { transaction, customer } = await storage.updateTransaction(
+          shop.id,
+          customerId,
+          transactionId,
+          patch,
+        );
+        setCustomers((prev) =>
+          sortByUpdatedDesc(prev.map((c) => (c.id === customerId ? customer : c))),
+        );
+        setTransactionsByCustomer((prev) => ({
+          ...prev,
+          [customerId]: sortByCreatedDesc(
+            (prev[customerId] ?? []).map((tx) => (tx.id === transactionId ? transaction : tx)),
+          ),
+        }));
+        triggerHapticNotification('success');
+        showToast(translations[language].txUpdatedToast);
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
   const removeTransaction = useCallback(
     async (customerId: string, transactionId: string): Promise<boolean> => {
       if (!shop) return false;
@@ -522,6 +764,14 @@ export function useDaftarcha() {
           ...prev,
           [customerId]: (prev[customerId] ?? []).filter((tx) => tx.id !== transactionId),
         }));
+        setCustomerTxMeta((prev) => {
+          const cur = prev[customerId];
+          if (!cur) return prev;
+          return {
+            ...prev,
+            [customerId]: { ...cur, total: Math.max(0, cur.total - 1) },
+          };
+        });
         triggerHapticNotification('warning');
         showToast(translations[language].txDeletedToast);
         return true;
@@ -537,7 +787,73 @@ export function useDaftarcha() {
     [shop, language, showToast],
   );
 
-  // --- Cashbox ---
+  // --- Cashbox (Full period KPIs + Paginated Feed) ---
+
+  const loadCashFeed = useCallback(
+    async (options?: { period?: CashPeriod; search?: string }) => {
+      const nextPeriod = options?.period ?? cashFeedQueryRef.current.period;
+      const nextSearch = options?.search ?? cashFeedQueryRef.current.search;
+      cashFeedQueryRef.current = { period: nextPeriod, search: nextSearch };
+
+      if (!shop) return;
+      setCashFeedMeta((prev) => ({
+        ...prev,
+        period: nextPeriod,
+        search: nextSearch,
+        isLoading: true,
+        isLoadingMore: false,
+      }));
+      try {
+        const page = await storage.getCashEntriesPage(shop.id, {
+          limit: CASH_PAGE_SIZE,
+          offset: 0,
+          period: nextPeriod,
+          search: nextSearch,
+        });
+        setCashFeed(page.items);
+        setCashFeedMeta({
+          total: page.total,
+          hasMore: page.hasMore,
+          isLoading: false,
+          isLoadingMore: false,
+          period: nextPeriod,
+          search: nextSearch,
+        });
+      } catch {
+        setCashFeedMeta((prev) => ({ ...prev, isLoading: false }));
+        showToast(translations[language].genericError);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  const loadMoreCashFeed = useCallback(async () => {
+    if (!shop || !cashFeedMeta.hasMore || cashFeedMeta.isLoadingMore) return;
+    const { period, search } = cashFeedQueryRef.current;
+    const offset = cashFeedRef.current.length;
+
+    setCashFeedMeta((prev) => ({ ...prev, isLoadingMore: true }));
+    try {
+      const page = await storage.getCashEntriesPage(shop.id, {
+        limit: CASH_PAGE_SIZE,
+        offset,
+        period,
+        search,
+      });
+      setCashFeed((prev) => mergeUniqueById(prev, page.items));
+      setCashFeedMeta({
+        total: page.total,
+        hasMore: page.hasMore,
+        isLoading: false,
+        isLoadingMore: false,
+        period,
+        search,
+      });
+    } catch {
+      setCashFeedMeta((prev) => ({ ...prev, isLoadingMore: false }));
+      showToast(translations[language].genericError);
+    }
+  }, [shop, cashFeedMeta.hasMore, cashFeedMeta.isLoadingMore, language, showToast]);
 
   const recordCashEntry = useCallback(
     async (input: CreateCashEntryInput): Promise<boolean> => {
@@ -548,9 +864,16 @@ export function useDaftarcha() {
           ...input,
           created_by_role: input.created_by_role ?? role,
         });
-        setCashEntries((prev) => [entry, ...prev]);
+        if (role === 'seller') {
+          markSellerCreatedRecord(entry.id);
+        }
+        setCashEntries((prev) => sortByCreatedDesc([entry, ...prev]));
         if (queued) {
           setPendingSyncCount(storage.getOfflineQueueCount());
+          setCashFeed((prev) => sortByCreatedDesc([entry, ...prev]));
+          setCashFeedMeta((prev) => ({ ...prev, total: prev.total + 1 }));
+        } else {
+          void loadCashFeed(cashFeedQueryRef.current);
         }
         triggerHapticNotification('success');
         const t = translations[language];
@@ -568,7 +891,32 @@ export function useDaftarcha() {
         setIsSaving(false);
       }
     },
-    [shop, language, showToast, role],
+    [shop, language, showToast, role, loadCashFeed],
+  );
+
+  const editCashEntry = useCallback(
+    async (entryId: string, patch: UpdateCashEntryInput): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        const updated = await storage.updateCashEntry(shop.id, entryId, patch);
+        setCashEntries((prev) =>
+          sortByCreatedDesc(prev.map((e) => (e.id === entryId ? updated : e))),
+        );
+        void loadCashFeed(cashFeedQueryRef.current);
+        triggerHapticNotification('success');
+        showToast(translations[language].cashUpdatedToast);
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast, loadCashFeed],
   );
 
   const removeCashEntry = useCallback(
@@ -578,6 +926,8 @@ export function useDaftarcha() {
       try {
         await storage.deleteCashEntry(shop.id, entryId);
         setCashEntries((prev) => prev.filter((e) => e.id !== entryId));
+        setCashFeed((prev) => prev.filter((e) => e.id !== entryId));
+        setCashFeedMeta((prev) => ({ ...prev, total: Math.max(0, prev.total - 1) }));
         triggerHapticNotification('warning');
         showToast(translations[language].cashDeletedToast);
         return true;
@@ -670,17 +1020,95 @@ export function useDaftarcha() {
     }
   }, [shop, language, showToast]);
 
-  // --- Suppliers & Supplier Transactions ---
+  // --- Suppliers & Paginated Supplier Transactions ---
 
   const loadSupplierTransactions = useCallback(
-    async (supplierId: string) => {
+    async (supplierId: string, options?: { search?: string }) => {
+      const search = options?.search ?? '';
+      setSupplierTxMeta((prev) => ({
+        ...prev,
+        [supplierId]: {
+          total: prev[supplierId]?.total ?? 0,
+          hasMore: prev[supplierId]?.hasMore ?? false,
+          isLoading: true,
+          isLoadingMore: false,
+          search,
+        },
+      }));
       try {
-        const txs = await storage.getSupplierTransactions(supplierId);
+        const page = await storage.getSupplierTransactionsPage(supplierId, {
+          limit: TX_PAGE_SIZE,
+          offset: 0,
+          search,
+        });
         setTransactionsBySupplier((prev) => ({
           ...prev,
-          [supplierId]: txs,
+          [supplierId]: page.items,
+        }));
+        setSupplierTxMeta((prev) => ({
+          ...prev,
+          [supplierId]: {
+            total: page.total,
+            hasMore: page.hasMore,
+            isLoading: false,
+            isLoadingMore: false,
+            search,
+          },
         }));
       } catch {
+        setSupplierTxMeta((prev) => ({
+          ...prev,
+          [supplierId]: {
+            ...(prev[supplierId] ?? {
+              total: 0,
+              hasMore: false,
+              isLoadingMore: false,
+              search,
+            }),
+            isLoading: false,
+          },
+        }));
+        showToast(translations[language].genericError);
+      }
+    },
+    [language, showToast],
+  );
+
+  const loadMoreSupplierTransactions = useCallback(
+    async (supplierId: string) => {
+      const currentMeta = supplierTxMetaRef.current[supplierId];
+      if (!currentMeta || !currentMeta.hasMore || currentMeta.isLoadingMore) return;
+      const currentList = transactionsBySupplierRef.current[supplierId] ?? [];
+
+      setSupplierTxMeta((prev) => ({
+        ...prev,
+        [supplierId]: { ...currentMeta, isLoadingMore: true },
+      }));
+      try {
+        const page = await storage.getSupplierTransactionsPage(supplierId, {
+          limit: TX_PAGE_SIZE,
+          offset: currentList.length,
+          search: currentMeta.search,
+        });
+        setTransactionsBySupplier((prev) => ({
+          ...prev,
+          [supplierId]: mergeUniqueById(prev[supplierId] ?? [], page.items),
+        }));
+        setSupplierTxMeta((prev) => ({
+          ...prev,
+          [supplierId]: {
+            total: page.total,
+            hasMore: page.hasMore,
+            isLoading: false,
+            isLoadingMore: false,
+            search: currentMeta.search,
+          },
+        }));
+      } catch {
+        setSupplierTxMeta((prev) => ({
+          ...prev,
+          [supplierId]: { ...currentMeta, isLoadingMore: false },
+        }));
         showToast(translations[language].genericError);
       }
     },
@@ -701,6 +1129,16 @@ export function useDaftarcha() {
         setTransactionsBySupplier((prev) => ({
           ...prev,
           [supplier.id]: initialTransaction ? [initialTransaction] : [],
+        }));
+        setSupplierTxMeta((prev) => ({
+          ...prev,
+          [supplier.id]: {
+            total: initialTransaction ? 1 : 0,
+            hasMore: false,
+            isLoading: false,
+            isLoadingMore: false,
+            search: '',
+          },
         }));
         triggerHapticNotification('success');
         showToast(translations[language].supplierCreatedToast);
@@ -753,6 +1191,11 @@ export function useDaftarcha() {
           delete next[supplierId];
           return next;
         });
+        setSupplierTxMeta((prev) => {
+          const next = { ...prev };
+          delete next[supplierId];
+          return next;
+        });
         triggerHapticNotification('success');
         showToast(translations[language].supplierDeletedToast);
         return true;
@@ -775,6 +1218,7 @@ export function useDaftarcha() {
       amount: number,
       comment: string,
       dueDate?: string | null,
+      createdAt?: string,
     ): Promise<boolean> => {
       if (!shop) return false;
       setIsSaving(true);
@@ -786,14 +1230,26 @@ export function useDaftarcha() {
           comment,
           created_by_role: role,
           due_date: type === 'goods_received' ? dueDate : undefined,
+          created_at: createdAt,
         });
+        if (role === 'seller') {
+          markSellerCreatedRecord(transaction.id);
+        }
         setSuppliers((prev) =>
           sortByUpdatedDesc(prev.map((s) => (s.id === supplierId ? supplier : s))),
         );
         setTransactionsBySupplier((prev) => ({
           ...prev,
-          [supplierId]: [transaction, ...(prev[supplierId] ?? [])],
+          [supplierId]: sortByCreatedDesc([transaction, ...(prev[supplierId] ?? [])]),
         }));
+        setSupplierTxMeta((prev) => {
+          const cur = prev[supplierId];
+          if (!cur) return prev;
+          return {
+            ...prev,
+            [supplierId]: { ...cur, total: cur.total + 1 },
+          };
+        });
         triggerHapticNotification('success');
         const t = translations[language];
         const formatted = formatSomoni(amount, language);
@@ -815,6 +1271,45 @@ export function useDaftarcha() {
     [shop, language, showToast, role],
   );
 
+  const editSupplierTransaction = useCallback(
+    async (
+      supplierId: string,
+      transactionId: string,
+      patch: UpdateSupplierTransactionInput,
+    ): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        const { transaction, supplier } = await storage.updateSupplierTransaction(
+          shop.id,
+          supplierId,
+          transactionId,
+          patch,
+        );
+        setSuppliers((prev) =>
+          sortByUpdatedDesc(prev.map((s) => (s.id === supplierId ? supplier : s))),
+        );
+        setTransactionsBySupplier((prev) => ({
+          ...prev,
+          [supplierId]: sortByCreatedDesc(
+            (prev[supplierId] ?? []).map((tx) => (tx.id === transactionId ? transaction : tx)),
+          ),
+        }));
+        triggerHapticNotification('success');
+        showToast(translations[language].supplierTxUpdatedToast);
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
   const removeSupplierTransaction = useCallback(
     async (supplierId: string, transactionId: string): Promise<boolean> => {
       if (!shop) return false;
@@ -832,6 +1327,14 @@ export function useDaftarcha() {
           ...prev,
           [supplierId]: (prev[supplierId] ?? []).filter((tx) => tx.id !== transactionId),
         }));
+        setSupplierTxMeta((prev) => {
+          const cur = prev[supplierId];
+          if (!cur) return prev;
+          return {
+            ...prev,
+            [supplierId]: { ...cur, total: Math.max(0, cur.total - 1) },
+          };
+        });
         triggerHapticNotification('warning');
         showToast(translations[language].supplierTxDeletedToast);
         return true;
@@ -852,9 +1355,12 @@ export function useDaftarcha() {
     try {
       const nextShop = await storage.resetDemoData(shop?.name, language);
       setShop(nextShop);
+      hydrateFromShop(nextShop);
       await loadShopCollections(nextShop.id);
       setTransactionsByCustomer({});
+      setCustomerTxMeta({});
       setTransactionsBySupplier({});
+      setSupplierTxMeta({});
       triggerHapticNotification('success');
       showToast(translations[language].settingsResetDemoDone);
     } catch (err) {
@@ -863,15 +1369,19 @@ export function useDaftarcha() {
     } finally {
       setIsSaving(false);
     }
-  }, [shop, language, showToast, loadShopCollections]);
+  }, [shop, language, showToast, loadShopCollections, hydrateFromShop]);
 
   return {
     shop,
     customers,
     transactionsByCustomer,
+    customerTxMeta,
     cashEntries,
+    cashFeed,
+    cashFeedMeta,
     suppliers,
     transactionsBySupplier,
+    supplierTxMeta,
     shoppingList,
     language,
     isLoading,
@@ -889,24 +1399,31 @@ export function useDaftarcha() {
     updateShopSecurity,
     updateShopPayment,
     loadCustomerTransactions,
+    loadMoreCustomerTransactions,
     addCustomer,
     editCustomer,
     toggleCustomerShare,
     regenerateCustomerShareLink,
     removeCustomer,
     recordTransaction,
+    editTransaction,
     removeTransaction,
+    loadCashFeed,
+    loadMoreCashFeed,
     recordCashEntry,
+    editCashEntry,
     removeCashEntry,
     addShoppingItem,
     toggleShoppingItem,
     removeShoppingItem,
     clearBoughtShopping,
     loadSupplierTransactions,
+    loadMoreSupplierTransactions,
     addSupplier,
     editSupplier,
     removeSupplier,
     recordSupplierTransaction,
+    editSupplierTransaction,
     removeSupplierTransaction,
     resetDemo,
   };

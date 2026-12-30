@@ -15,6 +15,55 @@ export function toLocalDateString(date: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+export function isoToLocalDateString(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return toLocalDateString();
+  return toLocalDateString(d);
+}
+
+/**
+ * Converts a YYYY-MM-DD local date into an ISO timestamp.
+ * Uses current time-of-day (or noon fallback) so same-day entries preserve chronological order.
+ */
+export function buildIsoFromDateInput(dateStr: string | null | undefined): string {
+  const today = toLocalDateString();
+  if (!dateStr || dateStr.slice(0, 10) === today) {
+    return new Date().toISOString();
+  }
+  const parts = dateStr.slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
+    return new Date().toISOString();
+  }
+  const now = new Date();
+  const target = new Date(
+    parts[0],
+    parts[1] - 1,
+    parts[2],
+    now.getHours(),
+    now.getMinutes(),
+    now.getSeconds(),
+  );
+  return Number.isNaN(target.getTime()) ? new Date().toISOString() : target.toISOString();
+}
+
+export function formatDateGroupLabel(dateKey: string, lang: Language): string {
+  const today = toLocalDateString();
+  const yesterday = addDaysDateString(-1);
+  const t = translations[lang];
+
+  if (dateKey === today) return t.today;
+  if (dateKey === yesterday) return t.yesterday;
+
+  const parts = dateKey.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return dateKey;
+  const month = t.monthsShort[parts[1] - 1] ?? '';
+  const currentYear = new Date().getFullYear();
+  if (parts[0] === currentYear) {
+    return `${parts[2]} ${month}`;
+  }
+  return `${parts[2]} ${month} ${parts[0]}`;
+}
+
 export function addDaysDateString(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() + days);

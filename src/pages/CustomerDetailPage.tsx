@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -7,6 +7,7 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Copy,
   Link2,
@@ -14,13 +15,18 @@ import {
   Pencil,
   Phone,
   Receipt,
+  Search,
   Send,
   Trash2,
+  X,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { FifoStatusBadge } from '../components/FifoStatusBadge';
 import { ReceiptModal } from '../components/ReceiptModal';
 import { ShareLinkModal } from '../components/ShareLinkModal';
+import { SwipeableRow } from '../components/SwipeableRow';
 import { useSecurity } from '../context/SecurityContext';
+import { TX_PAGE_SIZE, type ListPageMeta } from '../hooks/useDaftarcha';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
 import { openExternalUrl, triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type { Customer, Language, Shop, Transaction, TransactionType } from '../types';
@@ -30,6 +36,7 @@ import {
   isCustomerOverdue,
   isOverCreditLimit,
 } from '../utils/finance';
+import { computeFifoStatuses } from '../utils/transactionStatus';
 import {
   buildReminderText,
   buildTelegramShareUrl,
@@ -42,11 +49,14 @@ interface CustomerDetailPageProps {
   shop: Shop;
   customer: Customer | undefined;
   transactions: Transaction[];
+  txMeta?: ListPageMeta;
   language: Language;
   isSaving: boolean;
   onBack: () => void;
-  onLoadTransactions: (customerId: string) => void | Promise<void>;
+  onLoadTransactions: (customerId: string, opts?: { search?: string }) => void | Promise<void>;
+  onLoadMoreTransactions: (customerId: string) => void | Promise<void>;
   onOpenTransaction: (type: TransactionType) => void;
+  onEditTransaction: (tx: Transaction) => void;
   onEditCustomer: (customer: Customer) => void;
   onDeleteCustomer: (customerId: string) => Promise<boolean>;
   onDeleteTransaction: (customerId: string, transactionId: string) => Promise<boolean>;
@@ -86,11 +96,14 @@ export function CustomerDetailPage({
   shop,
   customer,
   transactions,
+  txMeta,
   language,
   isSaving,
   onBack,
   onLoadTransactions,
+  onLoadMoreTransactions,
   onOpenTransaction,
+  onEditTransaction,
   onEditCustomer,
   onDeleteCustomer,
   onDeleteTransaction,
@@ -101,20 +114,37 @@ export function CustomerDetailPage({
   onCopySuccess,
 }: CustomerDetailPageProps) {
   const t = translations[language];
-  const { isSeller, hideDetailAmounts } = useSecurity();
+  const { isSeller, hideCustomerAmounts, canModifyRecord } = useSecurity();
+  const historySearchId = useId();
   const [txToDelete, setTxToDelete] = useState<Transaction | null>(null);
   const [confirmDeleteCustomer, setConfirmDeleteCustomer] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [shareLinkOpen, setShareLinkOpen] = useState(false);
   const [justCopied, setJustCopied] = useState(false);
+  const [historySearch, setHistorySearch] = useState('');
 
   const customerId = customer?.id;
 
   useEffect(() => {
-    if (customerId) {
-      void onLoadTransactions(customerId);
-    }
-  }, [customerId, onLoadTransactions]);
+    setHistorySearch('');
+  }, [customerId]);
+
+  useEffect(() => {
+    if (!customerId) return;
+    const timer = window.setTimeout(() => {
+      void onLoadTransactions(customerId, { search: historySearch });
+    }, historySearch ? 180 : 0);
+    return () => window.clearTimeout(timer);
+  }, [customerId, historySearch, onLoadTransactions]);
+
+  const fifoStatuses = useMemo(() => {
+    if (!customer) return new Map();
+    const isComplete = !txMeta?.hasMore && historySearch.trim().length === 0;
+    return computeFifoStatuses(transactions, {
+      currentBalance: customer.balance,
+      isCompleteHistory: isComplete,
+    });
+  }, [transactions, customer, txMeta?.hasMore, historySearch]);
 
   if (!customer) {
     return (
@@ -137,6 +167,10 @@ export function CustomerDetailPage({
   const overLimit = isOverCreditLimit(customer);
   const overdue = isCustomerOverdue(customer);
   const dueNow = isCustomerDueTodayOrPast(customer);
+  const totalCount = txMeta?.total ?? transactions.length;
+  const remainingCount = Math.max(0, totalCount - transactions.length);
+  const showHistorySearch = totalCount > 10 || historySearch.trim().length > 0;
+
   const reminderText = buildReminderText({
     customerName: customer.name,
     shopName: shop.name,
@@ -232,7 +266,7 @@ export function CustomerDetailPage({
                 : 'text-[var(--success-ink)]'
           }`}
         >
-          {hideDetailAmounts
+          {hideCustomerAmounts
             ? t.maskedAmount
             : formatSomoni(Math.abs(customer.balance), language)}
         </p>
@@ -270,7 +304,11 @@ export function CustomerDetailPage({
           )}
           {customer.credit_limit !== null && (
             <span className="inline-flex items-center rounded-full bg-[var(--surface-subtle)] px-3 py-1 text-xs font-semibold text-[var(--text-muted)] tabular-nums">
-              {t.creditLimitLabel(formatSomoni(customer.credit_limit, language))}
+              {t.creditLimitLabel(
+                hideCustomerAmounts
+                  ? t.maskedAmount
+                  : formatSomoni(customer.credit_limit, language),
+              )}
             </span>
           )}
         </div>
@@ -390,90 +428,158 @@ export function CustomerDetailPage({
       {/* Transaction History */}
       <section className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-sm font-bold text-[var(--text)]">{t.historyTitle}</h2>
+          <div>
+            <h2 className="text-sm font-bold text-[var(--text)]">{t.historyTitle}</h2>
+            {transactions.length > 0 && (
+              <p className="text-[11px] text-[var(--text-muted)]">{t.swipeHint}</p>
+            )}
+          </div>
           <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
-            {t.historyCount(transactions.length)}
+            {txMeta?.hasMore
+              ? t.showingItemsCount(transactions.length, totalCount)
+              : t.historyCount(totalCount)}
           </span>
         </div>
 
+        {/* Compact Comment Search (shown when > 10 records or actively searching) */}
+        {showHistorySearch && (
+          <div className="relative flex items-center">
+            <Search
+              className="pointer-events-none absolute left-3 h-4 w-4 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              id={historySearchId}
+              type="search"
+              inputMode="search"
+              placeholder={t.historySearchPlaceholder}
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              className="min-h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)]/75"
+            />
+            {historySearch && (
+              <button
+                type="button"
+                onClick={() => setHistorySearch('')}
+                aria-label={t.searchClear}
+                className="absolute right-0 inline-flex h-10 w-10 items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+
         {transactions.length === 0 ? (
           <div className="app-card rounded-2xl px-5 py-8 text-center">
-            <p className="text-sm font-bold text-[var(--text)]">{t.historyEmptyTitle}</p>
-            <p className="mt-1 text-xs text-[var(--text-muted)]">{t.historyEmptyHint}</p>
+            <p className="text-sm font-bold text-[var(--text)]">
+              {historySearch.trim() ? t.emptyFilteredTitle : t.historyEmptyTitle}
+            </p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              {historySearch.trim() ? t.emptyFilteredHint : t.historyEmptyHint}
+            </p>
           </div>
         ) : (
-          <ul className="flex flex-col gap-2">
-            {transactions.map((tx) => {
-              const isDebt = tx.type === 'debt';
-              return (
-                <li
-                  key={tx.id}
-                  className="app-card flex items-center gap-3 rounded-2xl p-3.5"
-                >
-                  <div
-                    aria-hidden="true"
-                    className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
-                      isDebt
-                        ? 'bg-[var(--danger-soft)] text-[var(--danger-ink)]'
-                        : 'bg-[var(--success-soft)] text-[var(--success-ink)]'
-                    }`}
-                  >
-                    {isDebt ? (
-                      <ArrowUpRight className="h-5 w-5" />
-                    ) : (
-                      <ArrowDownLeft className="h-5 w-5" />
-                    )}
-                  </div>
+          <>
+            <ul className="flex flex-col gap-2">
+              {transactions.map((tx) => {
+                const isDebt = tx.type === 'debt';
+                const canModify = canModifyRecord(tx);
+                const fifo = fifoStatuses.get(tx.id);
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-semibold text-[var(--text)]">
-                        {tx.comment || (isDebt ? t.txDefaultDebtComment : t.txDefaultPaymentComment)}
-                      </span>
-                      {tx.created_by_role === 'seller' && (
-                        <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-400/20 dark:text-amber-300">
-                          {t.roleSellerTag}
-                        </span>
-                      )}
-                      {tx.pending_sync && (
-                        <span className="inline-flex items-center rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-muted)]">
-                          {t.pendingSyncTag}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      {isDebt ? t.txDebtLabel : t.txPaymentLabel} ·{' '}
-                      {formatDateTime(tx.created_at, language)}
-                    </div>
-                  </div>
-
-                  <div
-                    className={`shrink-0 text-base font-extrabold tabular-nums ${
-                      isDebt ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
-                    }`}
-                  >
-                    {hideDetailAmounts
-                      ? t.maskedAmount
-                      : `${isDebt ? '+' : '−'}${formatSomoni(tx.amount, language)}`}
-                  </div>
-
-                  {!isSeller && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHapticImpact('light');
-                        setTxToDelete(tx);
+                return (
+                  <li key={tx.id} className="overflow-hidden rounded-2xl">
+                    <SwipeableRow
+                      canEdit={canModify}
+                      canDelete={canModify}
+                      editLabel={t.swipeEditLabel}
+                      deleteLabel={t.swipeDeleteLabel}
+                      onEdit={() => onEditTransaction(tx)}
+                      onDelete={() => setTxToDelete(tx)}
+                      onLockedAction={() => {
+                        triggerHapticNotification('warning');
+                        onRequestUnlockOwner?.(t.ownerOnlyHint);
                       }}
-                      aria-label={t.txDeleteAria}
-                      className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] active:scale-95"
                     >
-                      <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                      <div className="app-card flex items-center gap-3 rounded-2xl p-3.5">
+                        <div
+                          aria-hidden="true"
+                          className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                            isDebt
+                              ? 'bg-[var(--danger-soft)] text-[var(--danger-ink)]'
+                              : 'bg-[var(--success-soft)] text-[var(--success-ink)]'
+                          }`}
+                        >
+                          {isDebt ? (
+                            <ArrowUpRight className="h-5 w-5" />
+                          ) : (
+                            <ArrowDownLeft className="h-5 w-5" />
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-semibold text-[var(--text)]">
+                              {tx.comment ||
+                                (isDebt ? t.txDefaultDebtComment : t.txDefaultPaymentComment)}
+                            </span>
+                            {tx.created_by_role === 'seller' && (
+                              <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-400/20 dark:text-amber-300">
+                                {t.roleSellerTag}
+                              </span>
+                            )}
+                            {tx.pending_sync && (
+                              <span className="inline-flex items-center rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-muted)]">
+                                {t.pendingSyncTag}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-xs text-[var(--text-muted)]">
+                            {isDebt ? t.txDebtLabel : t.txPaymentLabel} ·{' '}
+                            {formatDateTime(tx.created_at, language)}
+                          </div>
+                          <FifoStatusBadge
+                            status={fifo}
+                            lang={language}
+                            hideAmounts={hideCustomerAmounts}
+                          />
+                        </div>
+
+                        <div
+                          className={`shrink-0 text-right text-base font-extrabold tabular-nums ${
+                            isDebt ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
+                          }`}
+                        >
+                          {hideCustomerAmounts
+                            ? t.maskedAmount
+                            : `${isDebt ? '+' : '−'}${formatSomoni(tx.amount, language)}`}
+                        </div>
+                      </div>
+                    </SwipeableRow>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {txMeta?.hasMore && (
+              <button
+                type="button"
+                disabled={txMeta.isLoadingMore}
+                onClick={() => {
+                  triggerHapticImpact('light');
+                  void onLoadMoreTransactions(customer.id);
+                }}
+                className="mt-1 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-bold text-[var(--color-accent)] shadow-sm transition-all hover:bg-[var(--surface-subtle)] active:scale-[0.98] disabled:opacity-60"
+              >
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {txMeta.isLoadingMore
+                    ? t.loading
+                    : t.loadMoreItems(TX_PAGE_SIZE, remainingCount)}
+                </span>
+              </button>
+            )}
+          </>
         )}
       </section>
 
@@ -526,7 +632,11 @@ export function CustomerDetailPage({
         title={t.txDeleteTitle}
         body={
           txToDelete
-            ? t.txDeleteBody(formatSomoni(txToDelete.amount, language))
+            ? t.txDeleteBody(
+                hideCustomerAmounts
+                  ? t.maskedAmount
+                  : formatSomoni(txToDelete.amount, language),
+              )
             : ''
         }
         confirmLabel={t.delete}

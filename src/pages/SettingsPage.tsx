@@ -27,7 +27,13 @@ import {
   triggerHapticNotification,
   triggerHapticSelection,
 } from '../lib/telegram';
-import type { Customer, Language, Shop, ShopPaymentSettings } from '../types';
+import type {
+  Customer,
+  Language,
+  SellerEditPolicy,
+  Shop,
+  ShopPaymentSettings,
+} from '../types';
 import { downloadCustomersCsv } from '../utils/exportCsv';
 
 interface SettingsPageProps {
@@ -43,6 +49,8 @@ interface SettingsPageProps {
   onOpenPinModal: (mode: PinModalMode) => void;
   onSwitchToSeller: () => void;
   onTogglePrivacyDefault: (enabled: boolean) => Promise<void>;
+  onChangeSellerEditPolicy: (policy: SellerEditPolicy) => Promise<void>;
+  onToggleSellerStrictPrivacy: (strict: boolean) => Promise<void>;
   onNotify: (message: string) => void;
 }
 
@@ -59,10 +67,12 @@ export function SettingsPage({
   onOpenPinModal,
   onSwitchToSeller,
   onTogglePrivacyDefault,
+  onChangeSellerEditPolicy,
+  onToggleSellerStrictPrivacy,
   onNotify,
 }: SettingsPageProps) {
   const t = translations[language];
-  const { hasPin, isSeller } = useSecurity();
+  const { hasPin, isSeller, sellerEditPolicy, sellerStrictPrivacy } = useSecurity();
   const shopNameId = useId();
   const shopNameErrId = useId();
 
@@ -290,6 +300,92 @@ export function SettingsPage({
                   <span
                     className={`inline-block h-5.5 w-5.5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
                       privacyDefaultOn ? 'translate-x-5.5' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Seller Edit / Delete Policy (3-way segmented selector) */}
+              <div className="flex flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)]/60 p-3.5">
+                <div>
+                  <p className="text-xs font-bold text-[var(--text)]">
+                    {t.sellerEditPolicyLabel}
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">
+                    {t.sellerEditPolicyHint}
+                  </p>
+                </div>
+                <div
+                  role="radiogroup"
+                  aria-label={t.sellerEditPolicyLabel}
+                  className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--surface)] p-1 ring-1 ring-[var(--border)]"
+                >
+                  {(
+                    [
+                      { id: 'none', label: t.sellerEditPolicyNone },
+                      { id: 'own_15m', label: t.sellerEditPolicyOwn15m },
+                      { id: 'all', label: t.sellerEditPolicyAll },
+                    ] as Array<{ id: SellerEditPolicy; label: string }>
+                  ).map((opt) => {
+                    const active = sellerEditPolicy === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => {
+                          if (!active) {
+                            triggerHapticSelection();
+                            void onChangeSellerEditPolicy(opt.id);
+                          }
+                        }}
+                        className={`min-h-10 rounded-lg px-1.5 py-1 text-[11px] font-bold leading-tight transition-all active:scale-[0.98] ${
+                          active
+                            ? 'bg-[var(--color-accent)] text-[var(--accent-text)] shadow-sm'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Seller Strict Privacy Toggle (hides even individual customer debts in Seller mode) */}
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)]/60 p-3.5">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <Lock
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[var(--text)]">
+                      {t.sellerStrictPrivacyLabel}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">
+                      {t.sellerStrictPrivacyHint}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={sellerStrictPrivacy}
+                  aria-label={t.sellerStrictPrivacyLabel}
+                  onClick={() => {
+                    triggerHapticSelection();
+                    void onToggleSellerStrictPrivacy(!sellerStrictPrivacy);
+                  }}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                    sellerStrictPrivacy ? 'bg-[var(--color-accent)]' : 'bg-[var(--border-strong)]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5.5 w-5.5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                      sellerStrictPrivacy ? 'translate-x-5.5' : 'translate-x-0.5'
                     }`}
                   />
                 </button>

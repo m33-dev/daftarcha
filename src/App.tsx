@@ -31,6 +31,7 @@ import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SupplierDetailPage } from './pages/SupplierDetailPage';
 import type {
+  CashEntry,
   CashEntryType,
   CreateCashEntryInput,
   CreateCustomerInput,
@@ -40,8 +41,11 @@ import type {
   MainTab,
   ProcurementSubTab,
   ScreenName,
+  SellerEditPolicy,
   Supplier,
+  SupplierTransaction,
   SupplierTransactionType,
+  Transaction,
   TransactionType,
 } from './types';
 
@@ -120,9 +124,13 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     shop,
     customers,
     transactionsByCustomer,
+    customerTxMeta,
     cashEntries,
+    cashFeed,
+    cashFeedMeta,
     suppliers,
     transactionsBySupplier,
+    supplierTxMeta,
     shoppingList,
     language,
     isLoading,
@@ -140,30 +148,38 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     updateShopSecurity,
     updateShopPayment,
     loadCustomerTransactions,
+    loadMoreCustomerTransactions,
     addCustomer,
     editCustomer,
     removeCustomer,
     toggleCustomerShare,
     regenerateCustomerShareLink,
     recordTransaction,
+    editTransaction,
     removeTransaction,
+    loadCashFeed,
+    loadMoreCashFeed,
     recordCashEntry,
+    editCashEntry,
     removeCashEntry,
     addShoppingItem,
     toggleShoppingItem,
     removeShoppingItem,
     clearBoughtShopping,
     loadSupplierTransactions,
+    loadMoreSupplierTransactions,
     addSupplier,
     editSupplier,
     removeSupplier,
     recordSupplierTransaction,
+    editSupplierTransaction,
     removeSupplierTransaction,
     resetDemo,
   } = useDaftarcha();
 
   const {
     isSeller,
+    canModifyRecord,
     setupPin,
     setupPinAndSwitchToSeller,
     clearPin,
@@ -171,6 +187,8 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     switchToSeller,
     unlockOwner,
     setPrivacyMode,
+    setSellerEditPolicy,
+    setSellerStrictPrivacy,
   } = useSecurity();
 
   const [screen, setScreen] = useState<ScreenName>('debts');
@@ -190,12 +208,14 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
   const [txModalState, setTxModalState] = useState<{
     open: boolean;
     type: TransactionType;
-  }>({ open: false, type: 'debt' });
+    editingTx: Transaction | null;
+  }>({ open: false, type: 'debt', editingTx: null });
 
   const [cashModalState, setCashModalState] = useState<{
     open: boolean;
     type: CashEntryType;
-  }>({ open: false, type: 'income' });
+    editingEntry: CashEntry | null;
+  }>({ open: false, type: 'income', editingEntry: null });
 
   const [supplierModalOpen, setSupplierModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
@@ -203,7 +223,8 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
   const [supplierTxModalState, setSupplierTxModalState] = useState<{
     open: boolean;
     type: SupplierTransactionType;
-  }>({ open: false, type: 'goods_received' });
+    editingTx: SupplierTransaction | null;
+  }>({ open: false, type: 'goods_received', editingTx: null });
 
   const [pinModalState, setPinModalState] = useState<{
     open: boolean;
@@ -242,15 +263,15 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
       return;
     }
     if (txModalState.open) {
-      setTxModalState((prev) => ({ ...prev, open: false }));
+      setTxModalState((prev) => ({ ...prev, open: false, editingTx: null }));
       return;
     }
     if (cashModalState.open) {
-      setCashModalState((prev) => ({ ...prev, open: false }));
+      setCashModalState((prev) => ({ ...prev, open: false, editingEntry: null }));
       return;
     }
     if (supplierTxModalState.open) {
-      setSupplierTxModalState((prev) => ({ ...prev, open: false }));
+      setSupplierTxModalState((prev) => ({ ...prev, open: false, editingTx: null }));
       return;
     }
     if (customerModalOpen) {
@@ -371,6 +392,10 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
   };
 
   const handleOpenSupplierDetail = (supplierId: string) => {
+    if (isSeller) {
+      handleRequestUnlockOwner(t.ownerOnlyHint);
+      return;
+    }
     setReturnTab('procurement');
     setProcurementSubTab('suppliers');
     setSelectedSupplierId(supplierId);
@@ -403,24 +428,53 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     amount: number,
     comment: string,
     dueDate: string | null,
+    createdAt: string,
   ) => {
     if (!selectedCustomer) return;
+    if (txModalState.editingTx) {
+      const ok = await editTransaction(selectedCustomer.id, txModalState.editingTx.id, {
+        amount,
+        comment,
+        due_date: txModalState.editingTx.type === 'debt' ? dueDate : null,
+        created_at: createdAt,
+      });
+      if (ok) {
+        setTxModalState((prev) => ({ ...prev, open: false, editingTx: null }));
+      }
+      return;
+    }
+
     const ok = await recordTransaction(
       selectedCustomer.id,
       txModalState.type,
       amount,
       comment,
       dueDate,
+      createdAt,
     );
     if (ok) {
-      setTxModalState((prev) => ({ ...prev, open: false }));
+      setTxModalState((prev) => ({ ...prev, open: false, editingTx: null }));
     }
   };
 
   const handleCashModalSubmit = async (input: CreateCashEntryInput) => {
+    if (cashModalState.editingEntry) {
+      const ok = await editCashEntry(cashModalState.editingEntry.id, {
+        amount: input.amount,
+        payment_method: input.payment_method,
+        category: input.category,
+        comment: input.comment,
+        created_at: input.created_at,
+      });
+      if (ok) {
+        setCashModalState((prev) => ({ ...prev, open: false, editingEntry: null }));
+      }
+      return;
+    }
+
     const ok = await recordCashEntry(input);
     if (ok) {
-      setCashModalState((prev) => ({ ...prev, open: false }));
+      setCashModalState((prev) => ({ ...prev, open: false, editingEntry: null }));
     }
   };
 
@@ -448,17 +502,37 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     amount: number,
     comment: string,
     dueDate: string | null,
+    createdAt: string,
   ) => {
     if (!selectedSupplier) return;
+    if (supplierTxModalState.editingTx) {
+      const ok = await editSupplierTransaction(
+        selectedSupplier.id,
+        supplierTxModalState.editingTx.id,
+        {
+          amount,
+          comment,
+          due_date:
+            supplierTxModalState.editingTx.type === 'goods_received' ? dueDate : null,
+          created_at: createdAt,
+        },
+      );
+      if (ok) {
+        setSupplierTxModalState((prev) => ({ ...prev, open: false, editingTx: null }));
+      }
+      return;
+    }
+
     const ok = await recordSupplierTransaction(
       selectedSupplier.id,
       supplierTxModalState.type,
       amount,
       comment,
       dueDate,
+      createdAt,
     );
     if (ok) {
-      setSupplierTxModalState((prev) => ({ ...prev, open: false }));
+      setSupplierTxModalState((prev) => ({ ...prev, open: false, editingTx: null }));
     }
   };
 
@@ -507,6 +581,18 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
   const handleTogglePrivacyDefault = async (enabled: boolean) => {
     setPrivacyMode(enabled);
     await updateShopSecurity({ privacy_mode_default: enabled });
+  };
+
+  const handleChangeSellerEditPolicy = async (policy: SellerEditPolicy) => {
+    setSellerEditPolicy(policy);
+    await updateShopSecurity({ seller_edit_policy: policy });
+    showToast(t.sellerPolicySavedToast);
+  };
+
+  const handleToggleSellerStrictPrivacy = async (strict: boolean) => {
+    setSellerStrictPrivacy(strict);
+    await updateShopSecurity({ seller_strict_privacy: strict });
+    showToast(t.sellerPolicySavedToast);
   };
 
   if (isLoading) {
@@ -604,10 +690,30 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
         <CashboxPage
           shop={shop}
           cashEntries={cashEntries}
+          cashFeed={cashFeed}
+          cashFeedMeta={cashFeedMeta}
           language={language}
           isSaving={isSaving}
-          onOpenAddEntry={(type) => setCashModalState({ open: true, type })}
-          onDeleteEntry={removeCashEntry}
+          onLoadCashFeed={loadCashFeed}
+          onLoadMoreCashFeed={loadMoreCashFeed}
+          onOpenAddEntry={(type) =>
+            setCashModalState({ open: true, type, editingEntry: null })
+          }
+          onEditEntry={(entry) => {
+            if (!canModifyRecord(entry)) {
+              handleRequestUnlockOwner(t.ownerOnlyHint);
+              return;
+            }
+            setCashModalState({ open: true, type: entry.type, editingEntry: entry });
+          }}
+          onDeleteEntry={async (entryId) => {
+            const target = cashEntries.find((e) => e.id === entryId);
+            if (target && !canModifyRecord(target)) {
+              handleRequestUnlockOwner(t.ownerOnlyHint);
+              return false;
+            }
+            return removeCashEntry(entryId);
+          }}
           onOpenVoiceInput={() => setVoiceModalOpen(true)}
           onOpenQuickQr={() => setQuickQrOpen(true)}
           onOpenSettings={handleOpenSettings}
@@ -630,6 +736,10 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           onClearBought={clearBoughtShopping}
           onSelectSupplier={handleOpenSupplierDetail}
           onOpenAddSupplier={() => {
+            if (isSeller) {
+              handleRequestUnlockOwner(t.ownerOnlyHint);
+              return;
+            }
             setEditingSupplier(null);
             setSupplierModalOpen(true);
           }}
@@ -658,6 +768,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           shop={shop}
           customer={selectedCustomer}
           transactions={selectedCustomerId ? transactionsByCustomer[selectedCustomerId] ?? [] : []}
+          txMeta={selectedCustomerId ? customerTxMeta[selectedCustomerId] : undefined}
           language={language}
           isSaving={isSaving}
           onBack={() => {
@@ -665,7 +776,17 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
             setSelectedCustomerId(null);
           }}
           onLoadTransactions={loadCustomerTransactions}
-          onOpenTransaction={(type) => setTxModalState({ open: true, type })}
+          onLoadMoreTransactions={loadMoreCustomerTransactions}
+          onOpenTransaction={(type) =>
+            setTxModalState({ open: true, type, editingTx: null })
+          }
+          onEditTransaction={(tx) => {
+            if (!canModifyRecord(tx)) {
+              handleRequestUnlockOwner(t.ownerOnlyHint);
+              return;
+            }
+            setTxModalState({ open: true, type: tx.type, editingTx: tx });
+          }}
           onEditCustomer={(cust) => {
             if (isSeller) {
               handleRequestUnlockOwner(t.ownerOnlyHint);
@@ -682,7 +803,8 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
             return removeCustomer(id);
           }}
           onDeleteTransaction={async (custId, txId) => {
-            if (isSeller) {
+            const target = (transactionsByCustomer[custId] ?? []).find((tx) => tx.id === txId);
+            if (target && !canModifyRecord(target)) {
               handleRequestUnlockOwner(t.ownerOnlyHint);
               return false;
             }
@@ -712,6 +834,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
         <SupplierDetailPage
           supplier={selectedSupplier}
           transactions={selectedSupplierId ? transactionsBySupplier[selectedSupplierId] ?? [] : []}
+          txMeta={selectedSupplierId ? supplierTxMeta[selectedSupplierId] : undefined}
           language={language}
           isSaving={isSaving}
           onBack={() => {
@@ -720,7 +843,17 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
             setSelectedSupplierId(null);
           }}
           onLoadTransactions={loadSupplierTransactions}
-          onOpenTransaction={(type) => setSupplierTxModalState({ open: true, type })}
+          onLoadMoreTransactions={loadMoreSupplierTransactions}
+          onOpenTransaction={(type) =>
+            setSupplierTxModalState({ open: true, type, editingTx: null })
+          }
+          onEditTransaction={(tx) => {
+            if (!canModifyRecord(tx)) {
+              handleRequestUnlockOwner(t.ownerOnlyHint);
+              return;
+            }
+            setSupplierTxModalState({ open: true, type: tx.type, editingTx: tx });
+          }}
           onEditSupplier={(sup) => {
             if (isSeller) {
               handleRequestUnlockOwner(t.ownerOnlyHint);
@@ -737,7 +870,8 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
             return removeSupplier(id);
           }}
           onDeleteTransaction={async (supId, txId) => {
-            if (isSeller) {
+            const target = (transactionsBySupplier[supId] ?? []).find((tx) => tx.id === txId);
+            if (target && !canModifyRecord(target)) {
               handleRequestUnlockOwner(t.ownerOnlyHint);
               return false;
             }
@@ -761,6 +895,8 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           onOpenPinModal={(mode) => setPinModalState({ open: true, mode, reason: undefined })}
           onSwitchToSeller={handleSwitchToSeller}
           onTogglePrivacyDefault={handleTogglePrivacyDefault}
+          onChangeSellerEditPolicy={handleChangeSellerEditPolicy}
+          onToggleSellerStrictPrivacy={handleToggleSellerStrictPrivacy}
           onNotify={showToast}
         />
       )}
@@ -785,12 +921,13 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
         <TransactionModal
           open={txModalState.open}
           type={txModalState.type}
+          editingTransaction={txModalState.editingTx}
           customerName={selectedCustomer.name}
           customerBalance={selectedCustomer.balance}
           initialDueDate={selectedCustomer.due_date}
           lang={language}
           isSaving={isSaving}
-          onClose={() => setTxModalState((prev) => ({ ...prev, open: false }))}
+          onClose={() => setTxModalState((prev) => ({ ...prev, open: false, editingTx: null }))}
           onSubmit={handleTransactionSubmit}
         />
       )}
@@ -798,9 +935,10 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
       <CashEntryModal
         open={cashModalState.open}
         type={cashModalState.type}
+        editingEntry={cashModalState.editingEntry}
         lang={language}
         isSaving={isSaving}
-        onClose={() => setCashModalState((prev) => ({ ...prev, open: false }))}
+        onClose={() => setCashModalState((prev) => ({ ...prev, open: false, editingEntry: null }))}
         onSubmit={handleCashModalSubmit}
       />
 
@@ -820,12 +958,15 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
         <SupplierTransactionModal
           open={supplierTxModalState.open}
           type={supplierTxModalState.type}
+          editingTransaction={supplierTxModalState.editingTx}
           supplierName={selectedSupplier.name}
           supplierBalance={selectedSupplier.balance}
           initialDueDate={selectedSupplier.due_date}
           lang={language}
           isSaving={isSaving}
-          onClose={() => setSupplierTxModalState((prev) => ({ ...prev, open: false }))}
+          onClose={() =>
+            setSupplierTxModalState((prev) => ({ ...prev, open: false, editingTx: null }))
+          }
           onSubmit={handleSupplierTxSubmit}
         />
       )}
