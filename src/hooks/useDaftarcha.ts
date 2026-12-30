@@ -544,7 +544,10 @@ export function useDaftarcha() {
       if (!shop) return false;
       setIsSaving(true);
       try {
-        const { entry, queued } = await storage.addCashEntry(shop.id, input);
+        const { entry, queued } = await storage.addCashEntry(shop.id, {
+          ...input,
+          created_by_role: input.created_by_role ?? role,
+        });
         setCashEntries((prev) => [entry, ...prev]);
         if (queued) {
           setPendingSyncCount(storage.getOfflineQueueCount());
@@ -565,7 +568,7 @@ export function useDaftarcha() {
         setIsSaving(false);
       }
     },
-    [shop, language, showToast],
+    [shop, language, showToast, role],
   );
 
   const removeCashEntry = useCallback(
@@ -781,6 +784,7 @@ export function useDaftarcha() {
           type,
           amount,
           comment,
+          created_by_role: role,
           due_date: type === 'goods_received' ? dueDate : undefined,
         });
         setSuppliers((prev) =>
@@ -808,7 +812,7 @@ export function useDaftarcha() {
         setIsSaving(false);
       }
     },
-    [shop, language, showToast],
+    [shop, language, showToast, role],
   );
 
   const removeSupplierTransaction = useCallback(

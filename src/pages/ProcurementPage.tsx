@@ -46,7 +46,7 @@ interface ProcurementPageProps {
   onSelectSupplier: (supplierId: string) => void;
   onOpenAddSupplier: () => void;
   onOpenSettings: () => void;
-  onRequestUnlockOwner?: () => void;
+  onRequestUnlockOwner?: (reason?: string) => void;
   onNotify: (message: string) => void;
 }
 
@@ -69,7 +69,7 @@ export function ProcurementPage({
   onNotify,
 }: ProcurementPageProps) {
   const t = translations[language];
-  const { privacyMode } = useSecurity();
+  const { hideSummaryAmounts, hideDetailAmounts, isSeller } = useSecurity();
   const { isVisible: fabVisible } = useScrollDirection();
   const itemInputId = useId();
   const qtyInputId = useId();
@@ -280,7 +280,14 @@ export function ProcurementPage({
                   <button
                     type="button"
                     disabled={isSaving}
-                    onClick={() => void onClearBought()}
+                    onClick={() => {
+                      if (isSeller) {
+                        triggerHapticNotification('warning');
+                        onRequestUnlockOwner?.(t.ownerOnlyHint);
+                        return;
+                      }
+                      void onClearBought();
+                    }}
                     className="inline-flex min-h-9 items-center gap-1 rounded-full bg-[var(--surface-subtle)] px-3 text-xs font-semibold text-[var(--danger-ink)] transition-colors hover:bg-[var(--danger-soft)] active:scale-95"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -352,7 +359,7 @@ export function ProcurementPage({
       {/* Sub-tab B: Suppliers */}
       {subTab === 'suppliers' && (
         <main className="flex flex-1 flex-col gap-3">
-          {/* Owed to Suppliers Banner */}
+          {/* Owed to Suppliers Banner (always masked for seller) */}
           <section
             aria-label={t.suppliersOwedTotalLabel}
             className="rounded-3xl border border-amber-500/30 bg-gradient-to-br from-amber-600 to-orange-700 p-5 text-white shadow-md"
@@ -361,7 +368,7 @@ export function ProcurementPage({
               {t.suppliersOwedTotalLabel}
             </p>
             <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums">
-              {privacyMode ? t.maskedAmount : formatSomoni(supplierStats.totalOwed, language)}
+              {hideSummaryAmounts ? t.maskedAmount : formatSomoni(supplierStats.totalOwed, language)}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <span className="rounded-full bg-white/18 px-3 py-1 text-xs font-semibold">
@@ -407,7 +414,9 @@ export function ProcurementPage({
                   }`}
                 >
                   {t.supplierDueBannerTitle(
-                    privacyMode ? t.maskedAmount : formatSomoni(supplierStats.dueSum, language),
+                    hideSummaryAmounts
+                      ? t.maskedAmount
+                      : formatSomoni(supplierStats.dueSum, language),
                     supplierStats.dueCount,
                   )}
                 </p>
@@ -499,7 +508,7 @@ export function ProcurementPage({
                             hasDebt ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
                           }`}
                         >
-                          {privacyMode
+                          {hideDetailAmounts
                             ? t.maskedAmount
                             : formatSomoni(Math.abs(sup.balance), language)}
                         </div>

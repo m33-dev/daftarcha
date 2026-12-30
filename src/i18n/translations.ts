@@ -313,6 +313,8 @@ export interface TranslationDict {
   // v3.0: Privacy Mode & Roles / PIN Security
   privacyHideAria: string;
   privacyShowAria: string;
+  privacyLockedAria: string;
+  ownerOnlyHint: string;
   maskedAmount: string;
   roleOwner: string;
   roleSeller: string;
@@ -338,6 +340,7 @@ export interface TranslationDict {
   pinUnlockTitle: string;
   pinDisableTitle: string;
   pinEnterHint: string;
+  pinSetupForSellerHint: string;
   pinConfirmHint: string;
   pinMismatchError: string;
   pinWrongError: string;
@@ -826,6 +829,8 @@ export const translations: Record<Language, TranslationDict> = {
 
     privacyHideAria: 'Пинҳон кардани маблағҳо',
     privacyShowAria: 'Нишон додани маблағҳо',
+    privacyLockedAria: 'Маблағҳои умумӣ бастаанд · Танҳо барои соҳибкор',
+    ownerOnlyHint: 'Танҳо барои соҳибкор',
     maskedAmount: '•••• с.',
     roleOwner: 'Соҳибкор',
     roleSeller: 'Фурӯшанда',
@@ -843,7 +848,7 @@ export const translations: Record<Language, TranslationDict> = {
     securityPrivacyDefaultLabel: 'Пинҳонкунии маблағҳо бо нобаёнӣ',
     securityPrivacyDefaultHint: 'Ҳангоми кушодани барнома маблағҳои умумӣ пӯшида мемонанд.',
     securitySellerBannerTitle: 'Режими фурӯшанда фаъол аст',
-    securitySellerBannerHint: 'Тағйири номи мағоза, содирот ва несткунии сабтҳо танҳо барои соҳибкор дастрас аст.',
+    securitySellerBannerHint: 'Тағйири номи мағоза, реквизитҳо, содирот ва несткунии сабтҳо танҳо барои соҳибкор дастрас аст.',
     reportsLockedTitle: 'Ҳисобот танҳо барои соҳибкор',
     reportsLockedDesc: 'Дар режими фурӯшанда дидани фоида ва ҳисоботи умумӣ баста аст. Барои кушодан PIN-коди соҳибкорро ворид кунед.',
     pinSetupTitle: 'PIN-коди нав (4 рақам)',
@@ -851,6 +856,7 @@ export const translations: Record<Language, TranslationDict> = {
     pinUnlockTitle: 'PIN-и соҳибкор',
     pinDisableTitle: 'Тасдиқи хомӯшкунии PIN',
     pinEnterHint: '4 рақамро ворид кунед',
+    pinSetupForSellerHint: 'Барои интиқоли баст ба фурӯшанда, аввал PIN-коди 4-рақамаи соҳибкорро насб кунед',
     pinConfirmHint: 'Барои тасдиқ бори дигар ворид кунед',
     pinMismatchError: 'PIN-кодҳо мувофиқат накарданд. Дубора санҷед.',
     pinWrongError: 'PIN-код нодуруст аст',
@@ -1341,6 +1347,8 @@ export const translations: Record<Language, TranslationDict> = {
 
     privacyHideAria: 'Скрыть суммы',
     privacyShowAria: 'Показать суммы',
+    privacyLockedAria: 'Сводные суммы скрыты · Доступно только владельцу',
+    ownerOnlyHint: 'Доступно только владельцу',
     maskedAmount: '•••• с.',
     roleOwner: 'Владелец',
     roleSeller: 'Продавец',
@@ -1358,7 +1366,7 @@ export const translations: Record<Language, TranslationDict> = {
     securityPrivacyDefaultLabel: 'Скрывать суммы по умолчанию',
     securityPrivacyDefaultHint: 'При открытии приложения крупные суммы будут скрыты от покупателей.',
     securitySellerBannerTitle: 'Активен режим продавца',
-    securitySellerBannerHint: 'Изменение названия магазина, экспорт базы и удаление записей доступны только владельцу.',
+    securitySellerBannerHint: 'Изменение названия магазина, реквизитов, экспорт базы и удаление записей доступны только владельцу.',
     reportsLockedTitle: 'Отчеты доступны только владельцу',
     reportsLockedDesc: 'В режиме продавца финансовая аналитика и прибыль скрыты. Введите PIN-код владельца, чтобы открыть раздел.',
     pinSetupTitle: 'Задайте PIN-код (4 цифры)',
@@ -1366,6 +1374,7 @@ export const translations: Record<Language, TranslationDict> = {
     pinUnlockTitle: 'PIN владельца',
     pinDisableTitle: 'Введите PIN для отключения',
     pinEnterHint: 'Введите 4 цифры',
+    pinSetupForSellerHint: 'Чтобы передать смену продавцу, сначала задайте 4-значный PIN владельца',
     pinConfirmHint: 'Введите PIN ещё раз для подтверждения',
     pinMismatchError: 'PIN-коды не совпали. Попробуйте снова.',
     pinWrongError: 'Неверный PIN-код',

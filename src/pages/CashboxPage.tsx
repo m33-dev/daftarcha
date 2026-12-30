@@ -27,7 +27,7 @@ interface CashboxPageProps {
   onOpenVoiceInput?: () => void;
   onOpenQuickQr?: () => void;
   onOpenSettings: () => void;
-  onRequestUnlockOwner?: () => void;
+  onRequestUnlockOwner?: (reason?: string) => void;
 }
 
 export function CashboxPage({
@@ -43,7 +43,7 @@ export function CashboxPage({
   onRequestUnlockOwner,
 }: CashboxPageProps) {
   const t = translations[language];
-  const { privacyMode, isSeller } = useSecurity();
+  const { hideSummaryAmounts, hideDetailAmounts, isSeller } = useSecurity();
   const { isVisible: fabVisible } = useScrollDirection();
   const [period, setPeriod] = useState<CashPeriod>('today');
   const [entryToDelete, setEntryToDelete] = useState<CashEntry | null>(null);
@@ -104,19 +104,19 @@ export function CashboxPage({
         })}
       </div>
 
-      {/* 3 Compact KPI Cards */}
+      {/* 3 Compact KPI Cards (always masked for seller) */}
       <section className="mb-3 grid grid-cols-3 gap-2">
         <div className="app-card rounded-2xl p-2.5 sm:p-3">
           <p className="text-[11px] font-semibold text-[var(--text-muted)]">{t.cashIncomeLabel}</p>
           <p className="mt-1 whitespace-nowrap text-[14px] font-extrabold text-[var(--success-ink)] tabular-nums sm:text-lg">
-            {privacyMode ? t.maskedAmount : `+${formatSomoni(summary.income, language)}`}
+            {hideSummaryAmounts ? t.maskedAmount : `+${formatSomoni(summary.income, language)}`}
           </p>
         </div>
 
         <div className="app-card rounded-2xl p-2.5 sm:p-3">
           <p className="text-[11px] font-semibold text-[var(--text-muted)]">{t.cashExpenseLabel}</p>
           <p className="mt-1 whitespace-nowrap text-[14px] font-extrabold text-[var(--danger-ink)] tabular-nums sm:text-lg">
-            {privacyMode ? t.maskedAmount : `−${formatSomoni(summary.expense, language)}`}
+            {hideSummaryAmounts ? t.maskedAmount : `−${formatSomoni(summary.expense, language)}`}
           </p>
         </div>
 
@@ -127,26 +127,26 @@ export function CashboxPage({
               summary.profit >= 0 ? 'text-[var(--color-accent)]' : 'text-[var(--danger-ink)]'
             }`}
           >
-            {privacyMode
+            {hideSummaryAmounts
               ? t.maskedAmount
               : formatSomoni(summary.profit, language, summary.profit < 0)}
           </p>
         </div>
       </section>
 
-      {/* Cash vs QR Breakdown Strip */}
+      {/* Cash vs QR Breakdown Strip (always masked for seller) */}
       <div className="app-card mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-xs">
         <span className="font-semibold text-[var(--text-muted)]">{t.cashBreakdownLabel}:</span>
         <div className="flex flex-wrap items-center gap-3 tabular-nums">
           <span className="inline-flex items-center gap-1 font-bold text-[var(--text)]">
             <Banknote className="h-3.5 w-3.5 text-[var(--success-ink)]" aria-hidden="true" />
             {t.cashMethodCash}:{' '}
-            {privacyMode ? t.maskedAmount : formatSomoni(summary.cashIncome, language)}
+            {hideSummaryAmounts ? t.maskedAmount : formatSomoni(summary.cashIncome, language)}
           </span>
           <span className="inline-flex items-center gap-1 font-bold text-[var(--text)]">
             <QrCode className="h-3.5 w-3.5 text-[var(--color-accent)]" aria-hidden="true" />
             {t.cashMethodQr}:{' '}
-            {privacyMode ? t.maskedAmount : formatSomoni(summary.qrIncome, language)}
+            {hideSummaryAmounts ? t.maskedAmount : formatSomoni(summary.qrIncome, language)}
           </span>
         </div>
       </div>
@@ -231,6 +231,11 @@ export function CashboxPage({
                         )}
                         {entry.payment_method === 'qr_card' ? t.cashMethodQr : t.cashMethodCash}
                       </span>
+                      {entry.created_by_role === 'seller' && (
+                        <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-400/20 dark:text-amber-300">
+                          {t.roleSellerTag}
+                        </span>
+                      )}
                       {entry.pending_sync && (
                         <span className="inline-flex items-center rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning-ink)]">
                           {t.pendingSyncTag}
@@ -250,7 +255,7 @@ export function CashboxPage({
                       isIncome ? 'text-[var(--success-ink)]' : 'text-[var(--danger-ink)]'
                     }`}
                   >
-                    {privacyMode
+                    {hideDetailAmounts
                       ? t.maskedAmount
                       : `${isIncome ? '+' : '−'}${formatSomoni(entry.amount, language)}`}
                   </div>

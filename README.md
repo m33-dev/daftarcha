@@ -44,6 +44,7 @@ npm run preview
    - `supabase/migrations/004_v4_payment_qr.sql`
    - `supabase/migrations/005_v5_voice_and_public_cabinet.sql`
    - `supabase/migrations/006_v6_supplier_due_dates.sql`
+   - `supabase/migrations/007_v7_rbac_cash_role.sql`
 3. В **Authentication → Sign In / Providers** включите **Anonymous Sign-Ins** (для работы RLS по `auth.uid()`).
 4. Скопируйте `.env.example` в `.env` и заполните:
    ```env

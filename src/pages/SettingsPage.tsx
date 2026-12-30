@@ -192,17 +192,31 @@ export function SettingsPage({
               </div>
 
               {!hasPin ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHapticImpact('light');
-                    onOpenPinModal('setup');
-                  }}
-                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-accent)] px-4 text-sm font-bold text-[var(--accent-text)] shadow-sm transition-all hover:bg-[var(--accent-hover)] active:scale-[0.98]"
-                >
-                  <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
-                  <span>{t.securitySetPinBtn}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHapticImpact('medium');
+                      onOpenPinModal('setup_and_switch');
+                    }}
+                    className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-amber-600 px-4 text-sm font-bold text-white shadow-sm transition-all hover:bg-amber-700 active:scale-[0.98]"
+                  >
+                    <UserCheck className="h-5 w-5" aria-hidden="true" />
+                    <span>{t.switchToSellerBtn}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHapticImpact('light');
+                      onOpenPinModal('setup');
+                    }}
+                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 text-sm font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] active:scale-[0.98]"
+                  >
+                    <ShieldCheck className="h-4.5 w-4.5 text-[var(--color-accent)]" aria-hidden="true" />
+                    <span>{t.securitySetPinBtn}</span>
+                  </button>
+                </>
               ) : (
                 <>
                   <button

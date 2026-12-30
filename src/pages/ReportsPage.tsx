@@ -32,7 +32,7 @@ interface ReportsPageProps {
   language: Language;
   onSelectCustomer: (customerId: string) => void;
   onOpenSettings: () => void;
-  onRequestUnlockOwner?: () => void;
+  onRequestUnlockOwner?: (reason?: string) => void;
   onNotify: (message: string) => void;
 }
 
@@ -48,7 +48,7 @@ export function ReportsPage({
   onNotify,
 }: ReportsPageProps) {
   const t = translations[language];
-  const { isSeller, privacyMode } = useSecurity();
+  const { isSeller, hideSummaryAmounts: privacyMode } = useSecurity();
   const [period, setPeriod] = useState<ReportPeriod>(7);
 
   const periodCashEntries = useMemo(
@@ -142,7 +142,7 @@ export function ReportsPage({
               type="button"
               onClick={() => {
                 triggerHapticImpact('medium');
-                onRequestUnlockOwner?.();
+                onRequestUnlockOwner?.(t.ownerOnlyHint);
               }}
               className="mt-6 inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-accent)] px-5 text-sm font-bold text-[var(--accent-text)] shadow-sm transition-all hover:bg-[var(--accent-hover)] active:scale-[0.98]"
             >

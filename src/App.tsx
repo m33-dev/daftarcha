@@ -162,8 +162,16 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     resetDemo,
   } = useDaftarcha();
 
-  const { setupPin, clearPin, verifyPin, switchToSeller, unlockOwner, setPrivacyMode } =
-    useSecurity();
+  const {
+    isSeller,
+    setupPin,
+    setupPinAndSwitchToSeller,
+    clearPin,
+    verifyPin,
+    switchToSeller,
+    unlockOwner,
+    setPrivacyMode,
+  } = useSecurity();
 
   const [screen, setScreen] = useState<ScreenName>('debts');
   const [returnTab, setReturnTab] = useState<MainTab>('debts');
@@ -200,6 +208,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
   const [pinModalState, setPinModalState] = useState<{
     open: boolean;
     mode: PinModalMode;
+    reason?: string;
   }>({ open: false, mode: 'unlock' });
 
   const [quickQrOpen, setQuickQrOpen] = useState(false);
@@ -453,11 +462,18 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     }
   };
 
-  const handleRequestUnlockOwner = () => {
-    setPinModalState({ open: true, mode: 'unlock' });
+  const handleRequestUnlockOwner = (reason?: string) => {
+    setPinModalState({ open: true, mode: 'unlock', reason });
   };
 
-  const handlePinSetupComplete = async (pin4: string) => {
+  const handlePinSetupComplete = async (pin4: string, switchToSellerAfter: boolean) => {
+    if (switchToSellerAfter) {
+      const hashed = await setupPinAndSwitchToSeller(pin4);
+      await updateShopSecurity({ owner_pin_hash: hashed });
+      showToast(t.switchedToSellerToast);
+      return;
+    }
+
     const hashed = await setupPin(pin4);
     await updateShopSecurity({ owner_pin_hash: hashed });
     showToast(t.pinSetSuccessToast);
@@ -651,18 +667,43 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           onLoadTransactions={loadCustomerTransactions}
           onOpenTransaction={(type) => setTxModalState({ open: true, type })}
           onEditCustomer={(cust) => {
+            if (isSeller) {
+              handleRequestUnlockOwner(t.ownerOnlyHint);
+              return;
+            }
             setEditingCustomer(cust);
             setCustomerModalOpen(true);
           }}
-          onDeleteCustomer={removeCustomer}
-          onDeleteTransaction={removeTransaction}
-          onToggleCustomerShare={async (customerId, enabled) =>
-            Boolean(await toggleCustomerShare(customerId, enabled))
-          }
-          onRotateShareToken={async (customerId) =>
-            Boolean(await regenerateCustomerShareLink(customerId))
-          }
+          onDeleteCustomer={async (id) => {
+            if (isSeller) {
+              handleRequestUnlockOwner(t.ownerOnlyHint);
+              return false;
+            }
+            return removeCustomer(id);
+          }}
+          onDeleteTransaction={async (custId, txId) => {
+            if (isSeller) {
+              handleRequestUnlockOwner(t.ownerOnlyHint);
+              return false;
+            }
+            return removeTransaction(custId, txId);
+          }}
+          onToggleCustomerShare={async (customerId, enabled) => {
+            if (isSeller) {
+              handleRequestUnlockOwner(t.ownerOnlyHint);
+              return false;
+            }
+            return Boolean(await toggleCustomerShare(customerId, enabled));
+          }}
+          onRotateShareToken={async (customerId) => {
+            if (isSeller) {
+              handleRequestUnlockOwner(t.ownerOnlyHint);
+              return false;
+            }
+            return Boolean(await regenerateCustomerShareLink(customerId));
+          }}
           onPreviewPublicCabinet={onOpenPublicPreview}
+          onRequestUnlockOwner={handleRequestUnlockOwner}
           onCopySuccess={showToast}
         />
       )}
@@ -681,11 +722,28 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           onLoadTransactions={loadSupplierTransactions}
           onOpenTransaction={(type) => setSupplierTxModalState({ open: true, type })}
           onEditSupplier={(sup) => {
+            if (isSeller) {
+              handleRequestUnlockOwner(t.ownerOnlyHint);
+              return;
+            }
             setEditingSupplier(sup);
             setSupplierModalOpen(true);
           }}
-          onDeleteSupplier={removeSupplier}
-          onDeleteTransaction={removeSupplierTransaction}
+          onDeleteSupplier={async (id) => {
+            if (isSeller) {
+              handleRequestUnlockOwner(t.ownerOnlyHint);
+              return false;
+            }
+            return removeSupplier(id);
+          }}
+          onDeleteTransaction={async (supId, txId) => {
+            if (isSeller) {
+              handleRequestUnlockOwner(t.ownerOnlyHint);
+              return false;
+            }
+            return removeSupplierTransaction(supId, txId);
+          }}
+          onRequestUnlockOwner={handleRequestUnlockOwner}
         />
       )}
 
@@ -700,7 +758,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           onUpdateShopName={updateShopName}
           onUpdateShopPayment={updateShopPayment}
           onResetDemo={resetDemo}
-          onOpenPinModal={(mode) => setPinModalState({ open: true, mode })}
+          onOpenPinModal={(mode) => setPinModalState({ open: true, mode, reason: undefined })}
           onSwitchToSeller={handleSwitchToSeller}
           onTogglePrivacyDefault={handleTogglePrivacyDefault}
           onNotify={showToast}
@@ -775,8 +833,9 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
       <PinModal
         open={pinModalState.open}
         mode={pinModalState.mode}
+        reason={pinModalState.reason}
         lang={language}
-        onClose={() => setPinModalState((prev) => ({ ...prev, open: false }))}
+        onClose={() => setPinModalState((prev) => ({ ...prev, open: false, reason: undefined }))}
         onCompleteSetup={handlePinSetupComplete}
         onVerifyPin={handlePinVerify}
       />

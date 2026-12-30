@@ -379,6 +379,32 @@ dialog.modal-sheet::backdrop {
   animation: fade-in 180ms ease-out;
 }
 
+@keyframes pin-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  15% {
+    transform: translateX(-9px);
+  }
+  30% {
+    transform: translateX(8px);
+  }
+  45% {
+    transform: translateX(-6px);
+  }
+  60% {
+    transform: translateX(5px);
+  }
+  75% {
+    transform: translateX(-3px);
+  }
+}
+
+.pin-shake {
+  animation: pin-shake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
 .no-scrollbar {
   scrollbar-width: none;
 }
@@ -394,6 +420,7 @@ textarea:user-invalid {
 @media (prefers-reduced-motion: reduce) {
   dialog.modal-sheet[open],
   .screen-enter,
+  .pin-shake,
   body {
     animation: none;
     transition: none;

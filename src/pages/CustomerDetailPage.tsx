@@ -53,6 +53,7 @@ interface CustomerDetailPageProps {
   onToggleCustomerShare: (customerId: string, enabled: boolean) => Promise<boolean>;
   onRotateShareToken: (customerId: string) => Promise<boolean>;
   onPreviewPublicCabinet: (token: string) => void;
+  onRequestUnlockOwner?: (reason?: string) => void;
   onCopySuccess: (message: string) => void;
 }
 
@@ -96,10 +97,11 @@ export function CustomerDetailPage({
   onToggleCustomerShare,
   onRotateShareToken,
   onPreviewPublicCabinet,
+  onRequestUnlockOwner,
   onCopySuccess,
 }: CustomerDetailPageProps) {
   const t = translations[language];
-  const { isSeller, privacyMode } = useSecurity();
+  const { isSeller, hideDetailAmounts } = useSecurity();
   const [txToDelete, setTxToDelete] = useState<Transaction | null>(null);
   const [confirmDeleteCustomer, setConfirmDeleteCustomer] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
@@ -187,10 +189,15 @@ export function CustomerDetailPage({
         <button
           type="button"
           onClick={() => {
+            if (isSeller) {
+              triggerHapticNotification('warning');
+              onRequestUnlockOwner?.(t.ownerOnlyHint);
+              return;
+            }
             triggerHapticImpact('light');
             onEditCustomer(customer);
           }}
-          aria-label={t.edit}
+          aria-label={isSeller ? t.ownerOnlyHint : t.edit}
           className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition-colors hover:bg-[var(--surface-subtle)] active:scale-95"
         >
           <Pencil className="h-4.5 w-4.5" aria-hidden="true" />
@@ -225,7 +232,7 @@ export function CustomerDetailPage({
                 : 'text-[var(--success-ink)]'
           }`}
         >
-          {privacyMode
+          {hideDetailAmounts
             ? t.maskedAmount
             : formatSomoni(Math.abs(customer.balance), language)}
         </p>
@@ -445,7 +452,7 @@ export function CustomerDetailPage({
                       isDebt ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
                     }`}
                   >
-                    {privacyMode
+                    {hideDetailAmounts
                       ? t.maskedAmount
                       : `${isDebt ? '+' : '−'}${formatSomoni(tx.amount, language)}`}
                   </div>

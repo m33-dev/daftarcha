@@ -37,7 +37,7 @@ interface DashboardPageProps {
   onOpenVoiceInput?: () => void;
   onOpenQuickQr?: () => void;
   onOpenSettings: () => void;
-  onRequestUnlockOwner?: () => void;
+  onRequestUnlockOwner?: (reason?: string) => void;
 }
 
 const DASHBOARD_RECENT_LIMIT = 5;
@@ -62,7 +62,7 @@ export function DashboardPage({
   onRequestUnlockOwner,
 }: DashboardPageProps) {
   const t = translations[language];
-  const { privacyMode } = useSecurity();
+  const { hideSummaryAmounts, hideDetailAmounts } = useSecurity();
   const { isVisible: fabVisible } = useScrollDirection();
   const searchInputId = useId();
   const [searchQuery, setSearchQuery] = useState('');
@@ -133,7 +133,7 @@ export function DashboardPage({
       <section aria-label={t.kpiTotalDebtLabel} className="hero-kpi mb-3.5 rounded-3xl p-5">
         <p className="text-sm font-medium text-white/85">{t.kpiTotalDebtLabel}</p>
         <p className="mt-1 text-4xl font-extrabold tracking-tight tabular-nums">
-          {privacyMode ? t.maskedAmount : formatSomoni(stats.totalDebt, language)}
+          {hideSummaryAmounts ? t.maskedAmount : formatSomoni(stats.totalDebt, language)}
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white">
@@ -178,7 +178,7 @@ export function DashboardPage({
               }`}
             >
               {t.dueTodayBannerTitle(
-                privacyMode ? t.maskedAmount : formatSomoni(stats.dueTodaySum, language),
+                hideSummaryAmounts ? t.maskedAmount : formatSomoni(stats.dueTodaySum, language),
                 stats.dueTodayCount,
               )}
             </p>
@@ -349,7 +349,7 @@ export function DashboardPage({
                               : 'text-[var(--success-ink)]'
                         }`}
                       >
-                        {privacyMode
+                        {hideDetailAmounts
                           ? t.maskedAmount
                           : formatSomoni(Math.abs(customer.balance), language)}
                       </div>

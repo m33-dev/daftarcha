@@ -2,7 +2,11 @@ import { Eye, EyeOff, Lock, QrCode, Settings } from 'lucide-react';
 import { useSecurity } from '../context/SecurityContext';
 import { translations } from '../i18n/translations';
 import { IS_DEMO_MODE } from '../lib/supabase';
-import { triggerHapticImpact, triggerHapticSelection } from '../lib/telegram';
+import {
+  triggerHapticImpact,
+  triggerHapticNotification,
+  triggerHapticSelection,
+} from '../lib/telegram';
 import type { Language, Shop } from '../types';
 import { hasShopPaymentInfo } from '../utils/paymentQr';
 
@@ -13,7 +17,7 @@ interface ShopHeaderProps {
   showPrivacyToggle?: boolean;
   onOpenQuickQr?: () => void;
   onOpenSettings: () => void;
-  onRequestUnlockOwner?: () => void;
+  onRequestUnlockOwner?: (reason?: string) => void;
 }
 
 export function ShopHeader({
@@ -26,7 +30,7 @@ export function ShopHeader({
   onRequestUnlockOwner,
 }: ShopHeaderProps) {
   const t = translations[language];
-  const { privacyMode, togglePrivacyMode, isSeller } = useSecurity();
+  const { privacyMode, isPrivacyLocked, togglePrivacyMode, isSeller } = useSecurity();
   const canShowQuickQr = Boolean(onOpenQuickQr && hasShopPaymentInfo(shop));
 
   return (
@@ -62,7 +66,7 @@ export function ShopHeader({
                 type="button"
                 onClick={() => {
                   triggerHapticImpact('light');
-                  onRequestUnlockOwner?.();
+                  onRequestUnlockOwner?.(t.ownerOnlyHint);
                 }}
                 aria-label={t.enterOwnerPinBtn}
                 className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 transition-transform active:scale-95 dark:bg-amber-400/20 dark:text-amber-300"
@@ -91,26 +95,41 @@ export function ShopHeader({
         )}
 
         {showPrivacyToggle && (
-          <button
-            type="button"
-            onClick={() => {
-              triggerHapticSelection();
-              togglePrivacyMode();
-            }}
-            aria-label={privacyMode ? t.privacyShowAria : t.privacyHideAria}
-            aria-pressed={privacyMode}
-            className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border shadow-sm transition-all active:scale-95 ${
-              privacyMode
-                ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
-                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
-            }`}
-          >
-            {privacyMode ? (
-              <EyeOff className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <Eye className="h-5 w-5" aria-hidden="true" />
-            )}
-          </button>
+          isPrivacyLocked ? (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticNotification('warning');
+                onRequestUnlockOwner?.(t.ownerOnlyHint);
+              }}
+              aria-label={t.privacyLockedAria}
+              title={t.ownerOnlyHint}
+              className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-amber-500/35 bg-amber-500/15 text-amber-700 shadow-sm transition-all active:scale-95 dark:bg-amber-400/20 dark:text-amber-300"
+            >
+              <Lock className="h-5 w-5" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticSelection();
+                togglePrivacyMode();
+              }}
+              aria-label={privacyMode ? t.privacyShowAria : t.privacyHideAria}
+              aria-pressed={privacyMode}
+              className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border shadow-sm transition-all active:scale-95 ${
+                privacyMode
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
+              }`}
+            >
+              {privacyMode ? (
+                <EyeOff className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Eye className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+          )
         )}
 
         <button

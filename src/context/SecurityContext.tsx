@@ -71,14 +71,22 @@ function readStoredRole(hasPin: boolean): UserRole {
 }
 
 interface SecurityContextValue {
+  /** Owner's personal privacy toggle state */
   privacyMode: boolean;
+  /** True when in seller mode — aggregate business totals are locked hidden and Eye button is locked */
+  isPrivacyLocked: boolean;
+  /** True when aggregate business KPI totals must be masked (always true for seller, or when owner enables Eye) */
+  hideSummaryAmounts: boolean;
+  /** True when individual customer/supplier/transaction row amounts are masked (owner Eye toggle only; seller always sees individual customer & shift items) */
+  hideDetailAmounts: boolean;
   role: UserRole;
   pinHash: string | null;
   hasPin: boolean;
   isSeller: boolean;
-  togglePrivacyMode: () => void;
+  togglePrivacyMode: () => boolean;
   setPrivacyMode: (enabled: boolean) => void;
   setupPin: (pin4: string) => Promise<string>;
+  setupPinAndSwitchToSeller: (pin4: string) => Promise<string>;
   clearPin: () => void;
   verifyPin: (pin4: string) => Promise<boolean>;
   switchToSeller: () => boolean;
@@ -90,18 +98,23 @@ const SecurityContext = createContext<SecurityContextValue | null>(null);
 
 export function SecurityProvider({ children }: { children: ReactNode }) {
   const [pinHash, setPinHash] = useState<string | null>(readStoredPinHash);
-  const [privacyMode, setPrivacyModeState] = useState<boolean>(() =>
+  const [ownerPrivacyMode, setOwnerPrivacyMode] = useState<boolean>(() =>
     readBoolStorage(PRIVACY_STORAGE_KEY, false),
   );
   const [role, setRole] = useState<UserRole>(() => readStoredRole(Boolean(readStoredPinHash())));
 
+  const isSeller = role === 'seller';
+  const isPrivacyLocked = isSeller;
+  const hideSummaryAmounts = isPrivacyLocked || ownerPrivacyMode;
+  const hideDetailAmounts = !isSeller && ownerPrivacyMode;
+
   useEffect(() => {
     try {
-      window.localStorage.setItem(PRIVACY_STORAGE_KEY, String(privacyMode));
+      window.localStorage.setItem(PRIVACY_STORAGE_KEY, String(ownerPrivacyMode));
     } catch {
       // ignore
     }
-  }, [privacyMode]);
+  }, [ownerPrivacyMode]);
 
   useEffect(() => {
     try {
@@ -123,17 +136,31 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
     }
   }, [pinHash]);
 
-  const togglePrivacyMode = useCallback(() => {
-    setPrivacyModeState((prev) => !prev);
-  }, []);
+  const togglePrivacyMode = useCallback((): boolean => {
+    // Sellers cannot unlock or toggle aggregate privacy mode
+    if (role === 'seller') return false;
+    setOwnerPrivacyMode((prev) => !prev);
+    return true;
+  }, [role]);
 
-  const setPrivacyMode = useCallback((enabled: boolean) => {
-    setPrivacyModeState(enabled);
-  }, []);
+  const setPrivacyMode = useCallback(
+    (enabled: boolean) => {
+      if (role === 'seller') return;
+      setOwnerPrivacyMode(enabled);
+    },
+    [role],
+  );
 
   const setupPin = useCallback(async (pin4: string): Promise<string> => {
     const hashed = await hashPin(pin4);
     setPinHash(hashed);
+    return hashed;
+  }, []);
+
+  const setupPinAndSwitchToSeller = useCallback(async (pin4: string): Promise<string> => {
+    const hashed = await hashPin(pin4);
+    setPinHash(hashed);
+    setRole('seller');
     return hashed;
   }, []);
 
@@ -176,7 +203,7 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
     try {
       const hasLocalPrivacy = window.localStorage.getItem(PRIVACY_STORAGE_KEY) !== null;
       if (!hasLocalPrivacy && typeof shop.privacy_mode_default === 'boolean') {
-        setPrivacyModeState(shop.privacy_mode_default);
+        setOwnerPrivacyMode(shop.privacy_mode_default);
       }
     } catch {
       // ignore
@@ -185,14 +212,18 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<SecurityContextValue>(
     () => ({
-      privacyMode,
+      privacyMode: ownerPrivacyMode,
+      isPrivacyLocked,
+      hideSummaryAmounts,
+      hideDetailAmounts,
       role,
       pinHash,
       hasPin: Boolean(pinHash),
-      isSeller: role === 'seller',
+      isSeller,
       togglePrivacyMode,
       setPrivacyMode,
       setupPin,
+      setupPinAndSwitchToSeller,
       clearPin,
       verifyPin,
       switchToSeller,
@@ -200,12 +231,17 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
       hydrateFromShop,
     }),
     [
-      privacyMode,
+      ownerPrivacyMode,
+      isPrivacyLocked,
+      hideSummaryAmounts,
+      hideDetailAmounts,
       role,
       pinHash,
+      isSeller,
       togglePrivacyMode,
       setPrivacyMode,
       setupPin,
+      setupPinAndSwitchToSeller,
       clearPin,
       verifyPin,
       switchToSeller,

@@ -172,6 +172,7 @@ export interface CashEntry {
   category: CashCategory;
   amount: number;
   comment: string;
+  created_by_role: UserRole;
   created_at: string;
   pending_sync?: boolean;
 }
@@ -182,6 +183,7 @@ export interface CreateCashEntryInput {
   category: CashCategory;
   amount: number;
   comment?: string;
+  created_by_role?: UserRole;
 }
 
 export interface Supplier {
@@ -203,6 +205,7 @@ export interface SupplierTransaction {
   type: SupplierTransactionType;
   amount: number;
   comment: string;
+  created_by_role: UserRole;
   created_at: string;
 }
 
@@ -226,6 +229,7 @@ export interface CreateSupplierTransactionInput {
   type: SupplierTransactionType;
   amount: number;
   comment?: string;
+  created_by_role?: UserRole;
   due_date?: string | null;
 }
 

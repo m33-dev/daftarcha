@@ -230,6 +230,7 @@ export async function flushOfflineQueue(shopId: string): Promise<number> {
           category: item.payload.category,
           amount: roundMoney(item.payload.amount),
           comment: (item.payload.comment ?? '').trim() || null,
+          created_by_role: item.payload.created_by_role ?? 'owner',
           created_at: item.createdAt,
         });
         if (error) throw error;
@@ -263,6 +264,7 @@ function seedV2Collections(shopId: string): {
       category: 'sales',
       amount: 1450,
       comment: 'Савдои субҳ ва нисфирӯзӣ',
+      created_by_role: 'seller',
       created_at: hoursAgo(1),
     },
     {
@@ -273,6 +275,7 @@ function seedV2Collections(shopId: string): {
       category: 'sales',
       amount: 680,
       comment: 'Пардохт тавассути Alif / DC',
+      created_by_role: 'owner',
       created_at: hoursAgo(3),
     },
     {
@@ -283,6 +286,7 @@ function seedV2Collections(shopId: string): {
       category: 'wholesale',
       amount: 520,
       comment: 'Хариди нон, шир ва тухм',
+      created_by_role: 'seller',
       created_at: hoursAgo(4),
     },
     {
@@ -293,6 +297,7 @@ function seedV2Collections(shopId: string): {
       category: 'sales',
       amount: 1620,
       comment: 'Савдои рӯзона',
+      created_by_role: 'owner',
       created_at: daysAgo(1, 3),
     },
     {
@@ -303,6 +308,7 @@ function seedV2Collections(shopId: string): {
       category: 'debt_return',
       amount: 340,
       comment: 'Бозгашти қарзи мизоҷон',
+      created_by_role: 'owner',
       created_at: daysAgo(1, 1),
     },
     {
@@ -313,6 +319,7 @@ function seedV2Collections(shopId: string): {
       category: 'utilities',
       amount: 210,
       comment: 'Барқ ва об',
+      created_by_role: 'owner',
       created_at: daysAgo(1, -2),
     },
     {
@@ -323,6 +330,7 @@ function seedV2Collections(shopId: string): {
       category: 'sales',
       amount: 1380,
       comment: 'Савдои рӯз',
+      created_by_role: 'owner',
       created_at: daysAgo(2, 4),
     },
     {
@@ -333,6 +341,7 @@ function seedV2Collections(shopId: string): {
       category: 'sales',
       amount: 510,
       comment: 'QR Alif',
+      created_by_role: 'owner',
       created_at: daysAgo(2, 2),
     },
     {
@@ -343,6 +352,7 @@ function seedV2Collections(shopId: string): {
       category: 'wholesale',
       amount: 1150,
       comment: 'Бор аз бозори яклухт',
+      created_by_role: 'owner',
       created_at: daysAgo(2, -3),
     },
     {
@@ -353,6 +363,7 @@ function seedV2Collections(shopId: string): {
       category: 'sales',
       amount: 1540,
       comment: 'Савдои рӯзона',
+      created_by_role: 'owner',
       created_at: daysAgo(3, 3),
     },
     {
@@ -363,6 +374,7 @@ function seedV2Collections(shopId: string): {
       category: 'personal',
       amount: 180,
       comment: 'Хароҷоти хона',
+      created_by_role: 'owner',
       created_at: daysAgo(3, -1),
     },
     {
@@ -373,6 +385,7 @@ function seedV2Collections(shopId: string): {
       category: 'sales',
       amount: 1290,
       comment: 'Савдои нақдӣ',
+      created_by_role: 'owner',
       created_at: daysAgo(4, 2),
     },
     {
@@ -383,6 +396,7 @@ function seedV2Collections(shopId: string): {
       category: 'sales',
       amount: 460,
       comment: 'QR DC',
+      created_by_role: 'owner',
       created_at: daysAgo(4, 4),
     },
     {
@@ -393,6 +407,7 @@ function seedV2Collections(shopId: string): {
       category: 'wholesale',
       amount: 890,
       comment: 'Нӯшокиҳо ва ширинӣ',
+      created_by_role: 'owner',
       created_at: daysAgo(4, -2),
     },
     {
@@ -403,6 +418,7 @@ function seedV2Collections(shopId: string): {
       category: 'sales',
       amount: 1710,
       comment: 'Савдои рӯзи истироҳат',
+      created_by_role: 'owner',
       created_at: daysAgo(5, 3),
     },
     {
@@ -413,6 +429,7 @@ function seedV2Collections(shopId: string): {
       category: 'rent',
       amount: 1200,
       comment: 'Қисми иҷораи моҳона',
+      created_by_role: 'owner',
       created_at: daysAgo(5, -1),
     },
     {
@@ -423,6 +440,7 @@ function seedV2Collections(shopId: string): {
       category: 'sales',
       amount: 1320,
       comment: 'Савдои рӯз',
+      created_by_role: 'owner',
       created_at: daysAgo(6, 2),
     },
     {
@@ -433,6 +451,7 @@ function seedV2Collections(shopId: string): {
       category: 'sales',
       amount: 390,
       comment: 'Корт / QR',
+      created_by_role: 'owner',
       created_at: daysAgo(6, 4),
     },
     {
@@ -443,6 +462,7 @@ function seedV2Collections(shopId: string): {
       category: 'wholesale',
       amount: 640,
       comment: 'Орд ва макарон',
+      created_by_role: 'owner',
       created_at: daysAgo(6, -2),
     },
   ];
@@ -479,6 +499,7 @@ function seedV2Collections(shopId: string): {
       type: 'goods_received',
       amount: 1650,
       comment: 'Орд 50кг (5 халта)',
+      created_by_role: 'owner',
       created_at: daysAgo(10),
     },
     {
@@ -488,6 +509,7 @@ function seedV2Collections(shopId: string): {
       type: 'paid',
       amount: 1000,
       comment: 'Пардохти нақдӣ',
+      created_by_role: 'owner',
       created_at: daysAgo(5),
     },
     {
@@ -497,6 +519,7 @@ function seedV2Collections(shopId: string): {
       type: 'goods_received',
       amount: 1200,
       comment: 'Биринҷ ва макарон',
+      created_by_role: 'seller',
       created_at: daysAgo(1, 2),
     },
     {
@@ -506,6 +529,7 @@ function seedV2Collections(shopId: string): {
       type: 'goods_received',
       amount: 1140,
       comment: 'Равғани 5л (3 қуттӣ), шакар',
+      created_by_role: 'owner',
       created_at: daysAgo(6),
     },
     {
@@ -515,6 +539,7 @@ function seedV2Collections(shopId: string): {
       type: 'paid',
       amount: 500,
       comment: 'Қисман тавассути QR',
+      created_by_role: 'owner',
       created_at: daysAgo(2, 1),
     },
   ];
@@ -811,7 +836,12 @@ function readDemoDb(): DemoDatabase {
             created_by_role: tx.created_by_role === 'seller' ? 'seller' : 'owner',
           }))
         : [],
-      cash_entries: Array.isArray(parsed.cash_entries) ? parsed.cash_entries : [],
+      cash_entries: Array.isArray(parsed.cash_entries)
+        ? parsed.cash_entries.map((e) => ({
+            ...e,
+            created_by_role: e.created_by_role === 'seller' ? 'seller' : 'owner',
+          }))
+        : [],
       suppliers: Array.isArray(parsed.suppliers)
         ? parsed.suppliers.map((s) => ({
             ...s,
@@ -819,7 +849,10 @@ function readDemoDb(): DemoDatabase {
           }))
         : [],
       supplier_transactions: Array.isArray(parsed.supplier_transactions)
-        ? parsed.supplier_transactions
+        ? parsed.supplier_transactions.map((tx) => ({
+            ...tx,
+            created_by_role: tx.created_by_role === 'seller' ? 'seller' : 'owner',
+          }))
         : [],
       shopping_list: Array.isArray(parsed.shopping_list) ? parsed.shopping_list : [],
       v2Seeded: parsed.v2Seeded,
@@ -1027,6 +1060,7 @@ function normalizeCashEntryRow(row: Record<string, unknown>): CashEntry {
     category,
     amount: roundMoney(Number(row.amount ?? 0)),
     comment: String(row.comment ?? ''),
+    created_by_role: row.created_by_role === 'seller' ? 'seller' : 'owner',
     created_at: String(row.created_at ?? new Date().toISOString()),
   };
 }
@@ -1053,6 +1087,7 @@ function normalizeSupplierTransactionRow(row: Record<string, unknown>): Supplier
     type: row.type === 'paid' ? 'paid' : 'goods_received',
     amount: roundMoney(Number(row.amount ?? 0)),
     comment: String(row.comment ?? ''),
+    created_by_role: row.created_by_role === 'seller' ? 'seller' : 'owner',
     created_at: String(row.created_at ?? new Date().toISOString()),
   };
 }
@@ -1767,6 +1802,7 @@ export async function addCashEntry(
 ): Promise<{ entry: CashEntry; queued: boolean }> {
   const amount = roundMoney(input.amount);
   const comment = (input.comment ?? '').trim();
+  const createdByRole: UserRole = input.created_by_role === 'seller' ? 'seller' : 'owner';
   const now = new Date().toISOString();
 
   if (IS_DEMO_MODE) {
@@ -1779,6 +1815,7 @@ export async function addCashEntry(
       category: input.category,
       amount,
       comment,
+      created_by_role: createdByRole,
       created_at: now,
     };
     db.cash_entries.push(entry);
@@ -1795,6 +1832,7 @@ export async function addCashEntry(
       category: input.category,
       amount,
       comment,
+      created_by_role: createdByRole,
       created_at: now,
       pending_sync: true,
     };
@@ -1802,7 +1840,7 @@ export async function addCashEntry(
       id: localEntry.id,
       kind: 'cash_entry',
       shopId,
-      payload: { ...input, amount, comment },
+      payload: { ...input, amount, comment, created_by_role: createdByRole },
       createdAt: now,
     });
     return { entry: localEntry, queued: true };
@@ -1817,6 +1855,7 @@ export async function addCashEntry(
       category: input.category,
       amount,
       comment: comment || null,
+      created_by_role: createdByRole,
     })
     .select('*')
     .single();
@@ -1902,6 +1941,7 @@ export async function createSupplier(
         type: 'goods_received',
         amount: initialDebt,
         comment: translations[lang].supplierInitialDebtComment,
+        created_by_role: 'owner',
         created_at: now,
       };
       db.supplier_transactions.push(initialTransaction);
@@ -2038,6 +2078,7 @@ export async function addSupplierTransaction(
 ): Promise<{ transaction: SupplierTransaction; supplier: Supplier }> {
   const amount = roundMoney(input.amount);
   const comment = (input.comment ?? '').trim();
+  const createdByRole: UserRole = input.created_by_role === 'seller' ? 'seller' : 'owner';
   const nextDueDate =
     input.type === 'goods_received' && input.due_date !== undefined
       ? input.due_date
@@ -2054,6 +2095,7 @@ export async function addSupplierTransaction(
       type: input.type,
       amount,
       comment,
+      created_by_role: createdByRole,
       created_at: new Date().toISOString(),
     };
     db.supplier_transactions.push(transaction);
@@ -2071,6 +2113,7 @@ export async function addSupplierTransaction(
       type: input.type,
       amount,
       comment: comment || null,
+      created_by_role: createdByRole,
     })
     .select('*')
     .single();

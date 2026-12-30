@@ -12,7 +12,7 @@ import {
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useSecurity } from '../context/SecurityContext';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
-import { triggerHapticImpact } from '../lib/telegram';
+import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type {
   Language,
   Supplier,
@@ -33,6 +33,7 @@ interface SupplierDetailPageProps {
   onEditSupplier: (supplier: Supplier) => void;
   onDeleteSupplier: (supplierId: string) => Promise<boolean>;
   onDeleteTransaction: (supplierId: string, transactionId: string) => Promise<boolean>;
+  onRequestUnlockOwner?: (reason?: string) => void;
 }
 
 export function SupplierDetailPage({
@@ -46,9 +47,10 @@ export function SupplierDetailPage({
   onEditSupplier,
   onDeleteSupplier,
   onDeleteTransaction,
+  onRequestUnlockOwner,
 }: SupplierDetailPageProps) {
   const t = translations[language];
-  const { isSeller, privacyMode } = useSecurity();
+  const { isSeller, hideDetailAmounts } = useSecurity();
   const [txToDelete, setTxToDelete] = useState<SupplierTransaction | null>(null);
   const [confirmDeleteSupplier, setConfirmDeleteSupplier] = useState(false);
 
@@ -110,10 +112,15 @@ export function SupplierDetailPage({
         <button
           type="button"
           onClick={() => {
+            if (isSeller) {
+              triggerHapticNotification('warning');
+              onRequestUnlockOwner?.(t.ownerOnlyHint);
+              return;
+            }
             triggerHapticImpact('light');
             onEditSupplier(supplier);
           }}
-          aria-label={t.edit}
+          aria-label={isSeller ? t.ownerOnlyHint : t.edit}
           className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition-colors hover:bg-[var(--surface-subtle)] active:scale-95"
         >
           <Pencil className="h-4.5 w-4.5" aria-hidden="true" />
@@ -143,7 +150,7 @@ export function SupplierDetailPage({
             hasDebt ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
           }`}
         >
-          {privacyMode ? t.maskedAmount : formatSomoni(Math.abs(supplier.balance), language)}
+          {hideDetailAmounts ? t.maskedAmount : formatSomoni(Math.abs(supplier.balance), language)}
         </p>
         <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
           {!hasDebt && (
@@ -179,8 +186,8 @@ export function SupplierDetailPage({
             }}
             className="inline-flex min-h-[58px] items-center justify-center rounded-2xl bg-[var(--danger)] px-2.5 py-2.5 text-white shadow-sm transition-all hover:bg-[var(--danger-hover)] active:scale-[0.97]"
           >
-            <span className="inline-flex items-center gap-1 whitespace-nowrap text-[14px] font-extrabold sm:text-[15px]">
-              <PackagePlus className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 whitespace-nowrap text-[13px] font-extrabold sm:text-[15px]">
+              <PackagePlus className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>+ {t.supplierBtnGoods}</span>
             </span>
           </button>
@@ -193,8 +200,8 @@ export function SupplierDetailPage({
             }}
             className="inline-flex min-h-[58px] items-center justify-center rounded-2xl bg-[var(--success)] px-2.5 py-2.5 text-white shadow-sm transition-all hover:bg-[var(--success-hover)] active:scale-[0.97]"
           >
-            <span className="inline-flex items-center gap-1 whitespace-nowrap text-[14px] font-extrabold sm:text-[15px]">
-              <ArrowDownLeft className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 whitespace-nowrap text-[13px] font-extrabold sm:text-[15px]">
+              <ArrowDownLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>− {t.supplierBtnPaid}</span>
             </span>
           </button>
@@ -240,9 +247,16 @@ export function SupplierDetailPage({
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-[var(--text)]">
-                      {tx.comment ||
-                        (isGoods ? t.supplierTxGoodsLabel : t.supplierTxPaidLabel)}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-semibold text-[var(--text)]">
+                        {tx.comment ||
+                          (isGoods ? t.supplierTxGoodsLabel : t.supplierTxPaidLabel)}
+                      </span>
+                      {tx.created_by_role === 'seller' && (
+                        <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-400/20 dark:text-amber-300">
+                          {t.roleSellerTag}
+                        </span>
+                      )}
                     </div>
                     <div className="mt-0.5 text-xs text-[var(--text-muted)]">
                       {isGoods ? t.supplierTxGoodsLabel : t.supplierTxPaidLabel} ·{' '}
@@ -255,7 +269,7 @@ export function SupplierDetailPage({
                       isGoods ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
                     }`}
                   >
-                    {privacyMode
+                    {hideDetailAmounts
                       ? t.maskedAmount
                       : `${isGoods ? '+' : '−'}${formatSomoni(tx.amount, language)}`}
                   </div>

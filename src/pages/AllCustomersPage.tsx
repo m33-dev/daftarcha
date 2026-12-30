@@ -56,7 +56,7 @@ export function AllCustomersPage({
   onOpenVoiceInput,
 }: AllCustomersPageProps) {
   const t = translations[language];
-  const { privacyMode } = useSecurity();
+  const { hideDetailAmounts } = useSecurity();
   const { isVisible: fabVisible } = useScrollDirection();
 
   const searchInputId = useId();
@@ -391,7 +391,7 @@ export function AllCustomersPage({
                               : 'text-[var(--success-ink)]'
                         }`}
                       >
-                        {privacyMode
+                        {hideDetailAmounts
                           ? t.maskedAmount
                           : formatSomoni(Math.abs(customer.balance), language)}
                       </div>
