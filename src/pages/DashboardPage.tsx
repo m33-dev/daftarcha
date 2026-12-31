@@ -46,6 +46,7 @@ interface DashboardPageProps {
   onOpenQuickQr?: () => void;
   onOpenSettings: () => void;
   onRequestUnlockOwner?: (reason?: string) => void;
+  embedded?: boolean;
 }
 
 const DASHBOARD_RECENT_LIMIT = 5;
@@ -69,6 +70,7 @@ export function DashboardPage({
   onOpenQuickQr,
   onOpenSettings,
   onRequestUnlockOwner,
+  embedded = false,
 }: DashboardPageProps) {
   const t = translations[language];
   const { hideSummaryAmounts, hideDetailAmounts } = useSecurity();
@@ -242,14 +244,22 @@ export function DashboardPage({
   );
 
   return (
-    <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-36 safe-top">
-      <ShopHeader
-        shop={shop}
-        language={language}
-        onOpenQuickQr={onOpenQuickQr}
-        onOpenSettings={onOpenSettings}
-        onRequestUnlockOwner={onRequestUnlockOwner}
-      />
+    <div
+      className={
+        embedded
+          ? 'flex flex-col pb-28'
+          : 'screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-36 safe-top'
+      }
+    >
+      {!embedded && (
+        <ShopHeader
+          shop={shop}
+          language={language}
+          onOpenQuickQr={onOpenQuickQr}
+          onOpenSettings={onOpenSettings}
+          onRequestUnlockOwner={onRequestUnlockOwner}
+        />
+      )}
 
       {/* Swipeable 3-Card KPI Carousel */}
       <KpiCarousel slides={kpiSlides} language={language} ariaLabel={t.kpiTotalDebtLabel} />
@@ -302,12 +312,12 @@ export function DashboardPage({
         </button>
       )}
 
-      {/* Instant Search across full database */}
-      <search className="mb-3.5">
+      {/* Instant Search across full database + inline "+ Клиент" */}
+      <search className="mb-3.5 flex items-center gap-2">
         <label htmlFor={searchInputId} className="sr-only">
           {t.searchLabel}
         </label>
-        <div className="relative flex items-center">
+        <div className="relative flex flex-1 items-center">
           <Search
             className="pointer-events-none absolute left-3.5 h-5 w-5 text-[var(--text-muted)]"
             aria-hidden="true"
@@ -337,6 +347,19 @@ export function DashboardPage({
             </button>
           )}
         </div>
+        {embedded && (
+          <button
+            type="button"
+            onClick={() => {
+              triggerHapticImpact('medium');
+              onOpenAddCustomer();
+            }}
+            className="inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-[var(--color-accent)] px-3.5 text-xs font-bold text-[var(--accent-text)] shadow-sm transition-transform active:scale-[0.97]"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>{t.addCustomerFab}</span>
+          </button>
+        )}
       </search>
 
       {/* Compact Recent Customers Section Header */}
@@ -500,50 +523,52 @@ export function DashboardPage({
       </main>
 
       {/* Scroll-Aware Floating Action Buttons positioned clear of BottomNav */}
-      <div
-        className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
-        style={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' }}
-      >
+      {!embedded && (
         <div
-          className={`flex w-full max-w-lg items-center justify-end gap-2.5 transition-all duration-300 ease-out ${
-            fabVisible ? 'translate-y-0 opacity-100' : 'translate-y-24 opacity-0'
-          }`}
+          className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
+          style={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' }}
         >
-          {onOpenVoiceInput && (
+          <div
+            className={`flex w-full max-w-lg items-center justify-end gap-2.5 transition-all duration-300 ease-out ${
+              fabVisible ? 'translate-y-0 opacity-100' : 'translate-y-24 opacity-0'
+            }`}
+          >
+            {onOpenVoiceInput && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHapticImpact('medium');
+                  onOpenVoiceInput();
+                }}
+                aria-label={t.voiceButtonAria}
+                aria-hidden={!fabVisible}
+                tabIndex={fabVisible ? 0 : -1}
+                title={t.voiceButtonAria}
+                className={`inline-flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--color-accent)] shadow-lg transition-all hover:bg-[var(--color-accent-soft)] active:scale-95 ${
+                  fabVisible ? 'pointer-events-auto' : 'pointer-events-none'
+                }`}
+              >
+                <Mic className="h-5 w-5" aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
                 triggerHapticImpact('medium');
-                onOpenVoiceInput();
+                onOpenAddCustomer();
               }}
-              aria-label={t.voiceButtonAria}
               aria-hidden={!fabVisible}
               tabIndex={fabVisible ? 0 : -1}
-              title={t.voiceButtonAria}
-              className={`inline-flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--color-accent)] shadow-lg transition-all hover:bg-[var(--color-accent-soft)] active:scale-95 ${
+              className={`fab-shadow inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[var(--color-accent)] px-5 text-sm font-bold text-[var(--accent-text)] transition-all hover:bg-[var(--accent-hover)] active:scale-95 ${
                 fabVisible ? 'pointer-events-auto' : 'pointer-events-none'
               }`}
             >
-              <Mic className="h-5 w-5" aria-hidden="true" />
+              <Plus className="h-5 w-5" aria-hidden="true" />
+              <span>{t.addCustomerFab}</span>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHapticImpact('medium');
-              onOpenAddCustomer();
-            }}
-            aria-hidden={!fabVisible}
-            tabIndex={fabVisible ? 0 : -1}
-            className={`fab-shadow inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[var(--color-accent)] px-5 text-sm font-bold text-[var(--accent-text)] transition-all hover:bg-[var(--accent-hover)] active:scale-95 ${
-              fabVisible ? 'pointer-events-auto' : 'pointer-events-none'
-            }`}
-          >
-            <Plus className="h-5 w-5" aria-hidden="true" />
-            <span>{t.addCustomerFab}</span>
-          </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

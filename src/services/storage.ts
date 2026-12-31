@@ -6,15 +6,24 @@ import type {
   CashPeriod,
   CreateCashEntryInput,
   CreateCustomerInput,
+  CreateProductInput,
+  CreateProductReturnInput,
   CreateShoppingItemInput,
   CreateSupplierInput,
   CreateSupplierTransactionInput,
   CreateTransactionInput,
   Customer,
   Language,
+  LineItem,
   PagedResult,
   PaymentBank,
+  Product,
+  ProductCategory,
+  ProductReturn,
+  ProductReturnItem,
+  ProductUnit,
   PublicCabinetData,
+  RestockProductInput,
   SellerEditPolicy,
   Shop,
   ShoppingItem,
@@ -23,6 +32,7 @@ import type {
   Transaction,
   UpdateCashEntryInput,
   UpdateCustomerInput,
+  UpdateProductInput,
   UpdateSupplierInput,
   UpdateSupplierTransactionInput,
   UpdateTransactionInput,
@@ -49,6 +59,8 @@ interface DemoDatabase {
   suppliers: Supplier[];
   supplier_transactions: SupplierTransaction[];
   shopping_list: ShoppingItem[];
+  products: Product[];
+  product_returns: ProductReturn[];
   v2Seeded?: boolean;
   v3Seeded?: boolean;
   v4Seeded?: boolean;
@@ -56,6 +68,7 @@ interface DemoDatabase {
   v6Seeded?: boolean;
   v7Seeded?: boolean;
   v8Seeded?: boolean;
+  v8StoreOsSeeded?: boolean;
 }
 
 function normalizeSellerEditPolicy(value: unknown): SellerEditPolicy {
@@ -838,15 +851,27 @@ function seedDemoData(shop: Shop): DemoDatabase {
 
   const v2 = seedV2Collections(shop.id);
   const v8 = seedV8HistoricalAnalytics(shop.id, [c1, c2, c3, c4, c5], v2.suppliers);
+  const storeOs = seedV8StoreOsData(shop.id, [c1, c2, c3, c4, c5], v2.suppliers);
+
+  const enrichedShop: Shop = {
+    ...shop,
+    owner_name: shop.owner_name ?? 'Алишер Назаров',
+    city: shop.city ?? 'Душанбе',
+    inventory_enabled: shop.inventory_enabled ?? true,
+    max_products: shop.max_products ?? 500,
+    seller_allow_returns: shop.seller_allow_returns ?? false,
+  };
 
   return {
-    shop,
+    shop: enrichedShop,
     customers: [c1, c2, c3, c4, c5],
     transactions: [...transactions, ...v8.transactions],
-    cash_entries: [...v2.cash_entries, ...v8.cash_entries],
+    cash_entries: [...storeOs.cash_entries, ...v2.cash_entries, ...v8.cash_entries],
     suppliers: v2.suppliers,
     supplier_transactions: [...v2.supplier_transactions, ...v8.supplier_transactions],
     shopping_list: v2.shopping_list,
+    products: storeOs.products,
+    product_returns: storeOs.product_returns,
     v2Seeded: true,
     v3Seeded: true,
     v4Seeded: true,
@@ -854,7 +879,319 @@ function seedDemoData(shop: Shop): DemoDatabase {
     v6Seeded: true,
     v7Seeded: true,
     v8Seeded: true,
+    v8StoreOsSeeded: true,
   };
+}
+
+function seedV8StoreOsData(
+  shopId: string,
+  customers: Customer[],
+  suppliers: Supplier[],
+): {
+  products: Product[];
+  cash_entries: CashEntry[];
+  product_returns: ProductReturn[];
+} {
+  const sup1Id = suppliers[0]?.id ?? null;
+  const sup2Id = suppliers[1]?.id ?? null;
+
+  const pNotebook: Product = {
+    id: makeId(),
+    shop_id: shopId,
+    name: 'Дафтар 48-варақа',
+    category: 'other',
+    unit: 'pcs',
+    stock: 34,
+    min_stock: 10,
+    buy_price: 3.5,
+    sell_price: 5,
+    supplier_id: null,
+    created_at: daysAgo(15),
+    updated_at: hoursAgo(2),
+  };
+
+  const pOil: Product = {
+    id: makeId(),
+    shop_id: shopId,
+    name: 'Равғани офтобпараст 1л',
+    category: 'groceries',
+    unit: 'l',
+    stock: 3, // low stock!
+    min_stock: 6,
+    buy_price: 18,
+    sell_price: 23,
+    supplier_id: sup2Id,
+    created_at: daysAgo(14),
+    updated_at: hoursAgo(3),
+  };
+
+  const pSugar: Product = {
+    id: makeId(),
+    shop_id: shopId,
+    name: 'Шакар (вазнӣ)',
+    category: 'groceries',
+    unit: 'kg',
+    stock: 4.5, // low stock + fractional!
+    min_stock: 8,
+    buy_price: 11.5,
+    sell_price: 14,
+    supplier_id: sup2Id,
+    created_at: daysAgo(14),
+    updated_at: hoursAgo(4),
+  };
+
+  const products: Product[] = [
+    pNotebook,
+    pOil,
+    pSugar,
+    {
+      id: makeId(),
+      shop_id: shopId,
+      name: 'Нони гарм',
+      category: 'bakery_dairy',
+      unit: 'pcs',
+      stock: 18,
+      min_stock: 5,
+      buy_price: 3,
+      sell_price: 4,
+      supplier_id: null,
+      created_at: daysAgo(10),
+      updated_at: hoursAgo(1),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      name: 'Орд «Осиё» 50кг',
+      category: 'groceries',
+      unit: 'pack',
+      stock: 12,
+      min_stock: 4,
+      buy_price: 290,
+      sell_price: 325,
+      supplier_id: sup1Id,
+      created_at: daysAgo(18),
+      updated_at: daysAgo(1),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      name: 'Чойи кабуд №95',
+      category: 'drinks',
+      unit: 'pack',
+      stock: 22,
+      min_stock: 6,
+      buy_price: 12,
+      sell_price: 16,
+      supplier_id: sup1Id,
+      created_at: daysAgo(12),
+      updated_at: daysAgo(2),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      name: 'Кола 1.5л',
+      category: 'drinks',
+      unit: 'pcs',
+      stock: 16,
+      min_stock: 6,
+      buy_price: 9.5,
+      sell_price: 13,
+      supplier_id: null,
+      created_at: daysAgo(9),
+      updated_at: daysAgo(1),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      name: 'Шири тоза 1л',
+      category: 'bakery_dairy',
+      unit: 'l',
+      stock: 11,
+      min_stock: 4,
+      buy_price: 9,
+      sell_price: 12,
+      supplier_id: null,
+      created_at: daysAgo(6),
+      updated_at: hoursAgo(5),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      name: 'Макарон 1кг',
+      category: 'groceries',
+      unit: 'pack',
+      stock: 19,
+      min_stock: 5,
+      buy_price: 10,
+      sell_price: 13.5,
+      supplier_id: sup1Id,
+      created_at: daysAgo(11),
+      updated_at: daysAgo(3),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      name: 'Хокаи ҷомашӯӣ 450г',
+      category: 'household',
+      unit: 'pack',
+      stock: 9,
+      min_stock: 4,
+      buy_price: 14,
+      sell_price: 19,
+      supplier_id: null,
+      created_at: daysAgo(13),
+      updated_at: daysAgo(4),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      name: 'Шоколад «Алёнка»',
+      category: 'sweets',
+      unit: 'pcs',
+      stock: 14,
+      min_stock: 5,
+      buy_price: 11,
+      sell_price: 15,
+      supplier_id: null,
+      created_at: daysAgo(8),
+      updated_at: daysAgo(2),
+    },
+    {
+      id: makeId(),
+      shop_id: shopId,
+      name: 'Тухм (қуттӣ 10 дона)',
+      category: 'bakery_dairy',
+      unit: 'pack',
+      stock: 8,
+      min_stock: 3,
+      buy_price: 16,
+      sell_price: 20,
+      supplier_id: null,
+      created_at: daysAgo(5),
+      updated_at: hoursAgo(6),
+    },
+  ];
+
+  const cFirst = customers[0];
+  const cFourth = customers[3] ?? cFirst;
+  const cash_entries: CashEntry[] = [];
+  const product_returns: ProductReturn[] = [];
+
+  if (cFirst) {
+    const sale1Id = makeId();
+    cash_entries.push({
+      id: sale1Id,
+      shop_id: shopId,
+      customer_id: cFirst.id,
+      type: 'income',
+      payment_method: 'cash',
+      category: 'sales',
+      amount: 100,
+      comment: 'Дафтар 48-варақа ×20',
+      items: [
+        {
+          product_id: pNotebook.id,
+          name: pNotebook.name,
+          unit: 'pcs',
+          qty: 20,
+          base_price: 5,
+          unit_price: 5,
+          buy_price: 3.5,
+        },
+      ],
+      discount_amount: 0,
+      discount_percent: null,
+      cost_total: 70,
+      created_by_role: 'owner',
+      created_at: hoursAgo(2),
+    });
+
+    product_returns.push({
+      id: makeId(),
+      shop_id: shopId,
+      customer_id: cFirst.id,
+      source_type: 'cash_sale',
+      source_id: sale1Id,
+      items: [
+        {
+          product_id: pNotebook.id,
+          name: pNotebook.name,
+          unit: 'pcs',
+          qty: 2,
+          unit_price: 5,
+          condition: 'restock',
+        },
+      ],
+      total_amount: 10,
+      refund_method: 'cash',
+      reason: 'Мувофиқ наомад',
+      created_by_role: 'owner',
+      created_at: hoursAgo(1),
+    });
+  }
+
+  if (cFourth) {
+    cash_entries.push({
+      id: makeId(),
+      shop_id: shopId,
+      customer_id: cFourth.id,
+      type: 'income',
+      payment_method: 'qr_card',
+      category: 'sales',
+      amount: 67,
+      comment: 'Равғани офтобпараст 1л ×2, Шакар ×2кг',
+      items: [
+        {
+          product_id: pOil.id,
+          name: pOil.name,
+          unit: 'l',
+          qty: 2,
+          base_price: 23,
+          unit_price: 23,
+          buy_price: 18,
+        },
+        {
+          product_id: pSugar.id,
+          name: pSugar.name,
+          unit: 'kg',
+          qty: 2,
+          base_price: 14,
+          unit_price: 14,
+          buy_price: 11.5,
+        },
+      ],
+      discount_amount: 7,
+      discount_percent: null,
+      cost_total: 59,
+      created_by_role: 'owner',
+      created_at: daysAgo(1, 2),
+    });
+  }
+
+  product_returns.push({
+    id: makeId(),
+    shop_id: shopId,
+    customer_id: null,
+    source_type: 'manual',
+    source_id: null,
+    items: [
+      {
+        product_id: pOil.id,
+        name: pOil.name,
+        unit: 'l',
+        qty: 1,
+        unit_price: 23,
+        condition: 'defect',
+      },
+    ],
+    total_amount: 23,
+    refund_method: 'cash',
+    reason: 'Брак / зарф шикаста',
+    created_by_role: 'owner',
+    created_at: daysAgo(2, 1),
+  });
+
+  return { products, cash_entries, product_returns };
 }
 
 /**
@@ -1199,6 +1536,8 @@ function readDemoDb(): DemoDatabase {
     suppliers: [],
     supplier_transactions: [],
     shopping_list: [],
+    products: [],
+    product_returns: [],
   };
 
   try {
@@ -1209,6 +1548,17 @@ function readDemoDb(): DemoDatabase {
       shop: parsed.shop
         ? {
             ...parsed.shop,
+            owner_name: parsed.shop.owner_name ?? null,
+            city: parsed.shop.city ?? null,
+            inventory_enabled:
+              typeof parsed.shop.inventory_enabled === 'boolean'
+                ? parsed.shop.inventory_enabled
+                : true,
+            max_products:
+              typeof parsed.shop.max_products === 'number' && parsed.shop.max_products > 0
+                ? parsed.shop.max_products
+                : 500,
+            seller_allow_returns: Boolean(parsed.shop.seller_allow_returns),
             seller_edit_policy: normalizeSellerEditPolicy(parsed.shop.seller_edit_policy),
             seller_strict_privacy: Boolean(parsed.shop.seller_strict_privacy),
             payment_bank: isValidPaymentBank(parsed.shop.payment_bank)
@@ -1237,12 +1587,33 @@ function readDemoDb(): DemoDatabase {
         ? parsed.transactions.map((tx) => ({
             ...tx,
             due_date: tx.due_date ? String(tx.due_date).slice(0, 10) : null,
+            items: Array.isArray(tx.items) ? tx.items : null,
+            discount_amount: roundMoney(Number(tx.discount_amount ?? 0)),
+            discount_percent:
+              tx.discount_percent !== null && tx.discount_percent !== undefined
+                ? Number(tx.discount_percent)
+                : null,
+            cost_total:
+              tx.cost_total !== null && tx.cost_total !== undefined
+                ? roundMoney(Number(tx.cost_total))
+                : null,
             created_by_role: tx.created_by_role === 'seller' ? 'seller' : 'owner',
           }))
         : [],
       cash_entries: Array.isArray(parsed.cash_entries)
         ? parsed.cash_entries.map((e) => ({
             ...e,
+            customer_id: e.customer_id ?? null,
+            items: Array.isArray(e.items) ? e.items : null,
+            discount_amount: roundMoney(Number(e.discount_amount ?? 0)),
+            discount_percent:
+              e.discount_percent !== null && e.discount_percent !== undefined
+                ? Number(e.discount_percent)
+                : null,
+            cost_total:
+              e.cost_total !== null && e.cost_total !== undefined
+                ? roundMoney(Number(e.cost_total))
+                : null,
             created_by_role: e.created_by_role === 'seller' ? 'seller' : 'owner',
           }))
         : [],
@@ -1256,10 +1627,13 @@ function readDemoDb(): DemoDatabase {
         ? parsed.supplier_transactions.map((tx) => ({
             ...tx,
             due_date: tx.due_date ? String(tx.due_date).slice(0, 10) : null,
+            items: Array.isArray(tx.items) ? tx.items : null,
             created_by_role: tx.created_by_role === 'seller' ? 'seller' : 'owner',
           }))
         : [],
       shopping_list: Array.isArray(parsed.shopping_list) ? parsed.shopping_list : [],
+      products: Array.isArray(parsed.products) ? parsed.products : [],
+      product_returns: Array.isArray(parsed.product_returns) ? parsed.product_returns : [],
       v2Seeded: parsed.v2Seeded,
       v3Seeded: parsed.v3Seeded,
       v4Seeded: parsed.v4Seeded,
@@ -1267,6 +1641,7 @@ function readDemoDb(): DemoDatabase {
       v6Seeded: parsed.v6Seeded,
       v7Seeded: parsed.v7Seeded,
       v8Seeded: parsed.v8Seeded,
+      v8StoreOsSeeded: parsed.v8StoreOsSeeded,
     };
 
     let mutated = false;
@@ -1363,6 +1738,20 @@ function readDemoDb(): DemoDatabase {
       mutated = true;
     }
 
+    // Upgrade existing Demo users with v8.0 Store OS products, paid customer sales, and returns
+    if (db.shop && !db.v8StoreOsSeeded) {
+      const storeOs = seedV8StoreOsData(db.shop.id, db.customers, db.suppliers);
+      if (db.products.length === 0) db.products = storeOs.products;
+      if (db.product_returns.length === 0) db.product_returns = storeOs.product_returns;
+      db.cash_entries = [...storeOs.cash_entries, ...db.cash_entries];
+      if (!db.shop.owner_name) db.shop.owner_name = 'Алишер Назаров';
+      if (!db.shop.city) db.shop.city = 'Душанбе';
+      if (typeof db.shop.inventory_enabled !== 'boolean') db.shop.inventory_enabled = true;
+      if (!db.shop.max_products) db.shop.max_products = 500;
+      db.v8StoreOsSeeded = true;
+      mutated = true;
+    }
+
     if (mutated) writeDemoDb(db);
     return db;
   } catch {
@@ -1439,18 +1828,51 @@ function recalculateDemoSupplier(
   return { ...supplier };
 }
 
+function normalizeLineItems(raw: unknown): LineItem[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const validUnits: ProductUnit[] = ['pcs', 'kg', 'l', 'pack'];
+  return raw.map((item) => {
+    const obj = (item ?? {}) as Record<string, unknown>;
+    const rawUnit = String(obj.unit ?? 'pcs');
+    const unit: ProductUnit = validUnits.includes(rawUnit as ProductUnit)
+      ? (rawUnit as ProductUnit)
+      : 'pcs';
+    const unitPrice = roundMoney(Number(obj.unit_price ?? obj.base_price ?? 0));
+    const basePrice = roundMoney(Number(obj.base_price ?? unitPrice));
+    return {
+      product_id: obj.product_id ? String(obj.product_id) : null,
+      name: String(obj.name ?? ''),
+      unit,
+      qty: Number(obj.qty ?? 1),
+      base_price: basePrice,
+      unit_price: unitPrice,
+      buy_price:
+        obj.buy_price !== null && obj.buy_price !== undefined
+          ? roundMoney(Number(obj.buy_price))
+          : null,
+    };
+  });
+}
+
 function normalizeShopRow(row: Record<string, unknown>): Shop {
   return {
     id: String(row.id),
     auth_user_id: row.auth_user_id ? String(row.auth_user_id) : null,
     telegram_id: typeof row.telegram_id === 'number' ? row.telegram_id : null,
     name: String(row.name),
+    owner_name: row.owner_name ? String(row.owner_name) : null,
     phone: row.phone ? String(row.phone) : null,
+    city: row.city ? String(row.city) : null,
     language: row.language === 'ru' ? 'ru' : 'tg',
     owner_pin_hash: row.owner_pin_hash ? String(row.owner_pin_hash) : null,
     privacy_mode_default: Boolean(row.privacy_mode_default),
     seller_edit_policy: normalizeSellerEditPolicy(row.seller_edit_policy),
     seller_strict_privacy: Boolean(row.seller_strict_privacy),
+    seller_allow_returns: Boolean(row.seller_allow_returns),
+    inventory_enabled:
+      typeof row.inventory_enabled === 'boolean' ? row.inventory_enabled : true,
+    max_products:
+      typeof row.max_products === 'number' && row.max_products > 0 ? row.max_products : 500,
     payment_bank: isValidPaymentBank(row.payment_bank) ? row.payment_bank : null,
     payment_phone: row.payment_phone ? String(row.payment_phone) : null,
     payment_card: row.payment_card ? String(row.payment_card) : null,
@@ -1497,6 +1919,16 @@ function normalizeTransactionRow(row: Record<string, unknown>): Transaction {
     amount: roundMoney(Number(row.amount ?? 0)),
     comment: String(row.comment ?? ''),
     due_date: row.due_date ? String(row.due_date).slice(0, 10) : null,
+    items: normalizeLineItems(row.items),
+    discount_amount: roundMoney(Number(row.discount_amount ?? 0)),
+    discount_percent:
+      row.discount_percent !== null && row.discount_percent !== undefined
+        ? Number(row.discount_percent)
+        : null,
+    cost_total:
+      row.cost_total !== null && row.cost_total !== undefined
+        ? roundMoney(Number(row.cost_total))
+        : null,
     created_by_role: row.created_by_role === 'seller' ? 'seller' : 'owner',
     created_at: String(row.created_at ?? new Date().toISOString()),
   };
@@ -1521,11 +1953,22 @@ function normalizeCashEntryRow(row: Record<string, unknown>): CashEntry {
   return {
     id: String(row.id),
     shop_id: String(row.shop_id),
+    customer_id: row.customer_id ? String(row.customer_id) : null,
     type: row.type === 'expense' ? 'expense' : 'income',
     payment_method: row.payment_method === 'qr_card' ? 'qr_card' : 'cash',
     category,
     amount: roundMoney(Number(row.amount ?? 0)),
     comment: String(row.comment ?? ''),
+    items: normalizeLineItems(row.items),
+    discount_amount: roundMoney(Number(row.discount_amount ?? 0)),
+    discount_percent:
+      row.discount_percent !== null && row.discount_percent !== undefined
+        ? Number(row.discount_percent)
+        : null,
+    cost_total:
+      row.cost_total !== null && row.cost_total !== undefined
+        ? roundMoney(Number(row.cost_total))
+        : null,
     created_by_role: row.created_by_role === 'seller' ? 'seller' : 'owner',
     created_at: String(row.created_at ?? new Date().toISOString()),
   };
@@ -1554,6 +1997,76 @@ function normalizeSupplierTransactionRow(row: Record<string, unknown>): Supplier
     amount: roundMoney(Number(row.amount ?? 0)),
     comment: String(row.comment ?? ''),
     due_date: row.due_date ? String(row.due_date).slice(0, 10) : null,
+    items: normalizeLineItems(row.items),
+    created_by_role: row.created_by_role === 'seller' ? 'seller' : 'owner',
+    created_at: String(row.created_at ?? new Date().toISOString()),
+  };
+}
+
+function normalizeProductRow(row: Record<string, unknown>): Product {
+  const validCats: ProductCategory[] = [
+    'groceries',
+    'drinks',
+    'bakery_dairy',
+    'household',
+    'sweets',
+    'other',
+  ];
+  const validUnits: ProductUnit[] = ['pcs', 'kg', 'l', 'pack'];
+  const rawCat = String(row.category ?? 'other');
+  const rawUnit = String(row.unit ?? 'pcs');
+  return {
+    id: String(row.id),
+    shop_id: String(row.shop_id),
+    name: String(row.name ?? ''),
+    category: validCats.includes(rawCat as ProductCategory)
+      ? (rawCat as ProductCategory)
+      : 'other',
+    unit: validUnits.includes(rawUnit as ProductUnit) ? (rawUnit as ProductUnit) : 'pcs',
+    stock: Math.round(Number(row.stock ?? 0) * 1000) / 1000,
+    min_stock: Math.round(Number(row.min_stock ?? 5) * 1000) / 1000,
+    buy_price:
+      row.buy_price !== null && row.buy_price !== undefined && row.buy_price !== ''
+        ? roundMoney(Number(row.buy_price))
+        : null,
+    sell_price: roundMoney(Number(row.sell_price ?? 0)),
+    supplier_id: row.supplier_id ? String(row.supplier_id) : null,
+    created_at: String(row.created_at ?? new Date().toISOString()),
+    updated_at: String(row.updated_at ?? new Date().toISOString()),
+  };
+}
+
+function normalizeProductReturnRow(row: Record<string, unknown>): ProductReturn {
+  const rawItems = Array.isArray(row.items) ? row.items : [];
+  const items: ProductReturnItem[] = rawItems.map((it) => {
+    const o = (it ?? {}) as Record<string, unknown>;
+    return {
+      product_id: o.product_id ? String(o.product_id) : null,
+      name: String(o.name ?? ''),
+      unit:
+        o.unit === 'kg' || o.unit === 'l' || o.unit === 'pack' ? o.unit : 'pcs',
+      qty: Number(o.qty ?? 1),
+      unit_price: roundMoney(Number(o.unit_price ?? 0)),
+      condition: o.condition === 'defect' ? 'defect' : 'restock',
+    };
+  });
+  const rawSource = String(row.source_type ?? 'manual');
+  const source_type =
+    rawSource === 'cash_sale' || rawSource === 'debt' ? rawSource : 'manual';
+  const rawRefund = String(row.refund_method ?? 'cash');
+  const refund_method =
+    rawRefund === 'qr_card' || rawRefund === 'reduce_debt' ? rawRefund : 'cash';
+
+  return {
+    id: String(row.id),
+    shop_id: String(row.shop_id),
+    customer_id: row.customer_id ? String(row.customer_id) : null,
+    source_type,
+    source_id: row.source_id ? String(row.source_id) : null,
+    items,
+    total_amount: roundMoney(Number(row.total_amount ?? 0)),
+    refund_method,
+    reason: row.reason ? String(row.reason) : null,
     created_by_role: row.created_by_role === 'seller' ? 'seller' : 'owner',
     created_at: String(row.created_at ?? new Date().toISOString()),
   };
@@ -1664,11 +2177,16 @@ export async function updateShop(
   shopId: string,
   patch: {
     name?: string;
+    owner_name?: string | null;
+    phone?: string | null;
+    city?: string | null;
     language?: Language;
     owner_pin_hash?: string | null;
     privacy_mode_default?: boolean;
     seller_edit_policy?: SellerEditPolicy;
     seller_strict_privacy?: boolean;
+    seller_allow_returns?: boolean;
+    inventory_enabled?: boolean;
     payment_bank?: PaymentBank | null;
     payment_phone?: string | null;
     payment_card?: string | null;
@@ -1678,6 +2196,9 @@ export async function updateShop(
 ): Promise<Shop> {
   const payload: Record<string, unknown> = {};
   if (patch.name !== undefined) payload.name = patch.name.trim();
+  if (patch.owner_name !== undefined) payload.owner_name = patch.owner_name?.trim() || null;
+  if (patch.phone !== undefined) payload.phone = patch.phone?.trim() || null;
+  if (patch.city !== undefined) payload.city = patch.city?.trim() || null;
   if (patch.language !== undefined) payload.language = patch.language;
   if (patch.owner_pin_hash !== undefined) payload.owner_pin_hash = patch.owner_pin_hash;
   if (patch.privacy_mode_default !== undefined) {
@@ -1688,6 +2209,12 @@ export async function updateShop(
   }
   if (patch.seller_strict_privacy !== undefined) {
     payload.seller_strict_privacy = patch.seller_strict_privacy;
+  }
+  if (patch.seller_allow_returns !== undefined) {
+    payload.seller_allow_returns = patch.seller_allow_returns;
+  }
+  if (patch.inventory_enabled !== undefined) {
+    payload.inventory_enabled = patch.inventory_enabled;
   }
   if (patch.payment_bank !== undefined) payload.payment_bank = patch.payment_bank;
   if (patch.payment_phone !== undefined) {
@@ -1709,6 +2236,11 @@ export async function updateShop(
     db.shop = {
       ...db.shop,
       ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+      ...(patch.owner_name !== undefined
+        ? { owner_name: patch.owner_name?.trim() || null }
+        : {}),
+      ...(patch.phone !== undefined ? { phone: patch.phone?.trim() || null } : {}),
+      ...(patch.city !== undefined ? { city: patch.city?.trim() || null } : {}),
       ...(patch.language !== undefined ? { language: patch.language } : {}),
       ...(patch.owner_pin_hash !== undefined ? { owner_pin_hash: patch.owner_pin_hash } : {}),
       ...(patch.privacy_mode_default !== undefined
@@ -1719,6 +2251,12 @@ export async function updateShop(
         : {}),
       ...(patch.seller_strict_privacy !== undefined
         ? { seller_strict_privacy: patch.seller_strict_privacy }
+        : {}),
+      ...(patch.seller_allow_returns !== undefined
+        ? { seller_allow_returns: patch.seller_allow_returns }
+        : {}),
+      ...(patch.inventory_enabled !== undefined
+        ? { inventory_enabled: patch.inventory_enabled }
         : {}),
       ...(patch.payment_bank !== undefined ? { payment_bank: patch.payment_bank } : {}),
       ...(patch.payment_phone !== undefined
@@ -2180,6 +2718,16 @@ export async function addTransaction(
   const createdAt = input.created_at || new Date().toISOString();
   const txDueDate =
     input.type === 'debt' && input.due_date ? input.due_date.slice(0, 10) : null;
+  const items = input.items && input.items.length > 0 ? input.items : null;
+  const discountAmount = roundMoney(Number(input.discount_amount ?? 0));
+  const discountPercent =
+    input.discount_percent !== null && input.discount_percent !== undefined
+      ? Number(input.discount_percent)
+      : null;
+  const costTotal =
+    input.cost_total !== null && input.cost_total !== undefined
+      ? roundMoney(Number(input.cost_total))
+      : null;
 
   if (IS_DEMO_MODE) {
     const db = readDemoDb();
@@ -2191,10 +2739,24 @@ export async function addTransaction(
       amount,
       comment,
       due_date: txDueDate,
+      items,
+      discount_amount: discountAmount,
+      discount_percent: discountPercent,
+      cost_total: costTotal,
       created_by_role: role,
       created_at: createdAt,
     };
     db.transactions.push(transaction);
+    if (input.type === 'debt' && items) {
+      for (const item of items) {
+        if (!item.product_id) continue;
+        const prod = db.products.find((p) => p.id === item.product_id && p.shop_id === shopId);
+        if (prod) {
+          prod.stock = Math.max(0, Math.round((prod.stock - item.qty) * 1000) / 1000);
+          prod.updated_at = new Date().toISOString();
+        }
+      }
+    }
     const dueUpdate = input.type === 'debt' && txDueDate ? txDueDate : undefined;
     const customer = recalculateDemoCustomer(db, input.customer_id, dueUpdate);
     writeDemoDb(db);
@@ -2211,6 +2773,10 @@ export async function addTransaction(
       amount,
       comment,
       due_date: txDueDate,
+      items,
+      discount_amount: discountAmount,
+      discount_percent: discountPercent,
+      cost_total: costTotal,
       created_by_role: role,
       created_at: createdAt,
       pending_sync: true,
@@ -2224,6 +2790,10 @@ export async function addTransaction(
         amount,
         comment,
         due_date: txDueDate,
+        items,
+        discount_amount: discountAmount,
+        discount_percent: discountPercent,
+        cost_total: costTotal,
         created_by_role: role,
         created_at: createdAt,
       },
@@ -2241,6 +2811,10 @@ export async function addTransaction(
       amount,
       comment: comment || null,
       due_date: txDueDate,
+      items,
+      discount_amount: discountAmount,
+      discount_percent: discountPercent,
+      cost_total: costTotal,
       created_by_role: role,
       created_at: createdAt,
     })
@@ -2248,6 +2822,14 @@ export async function addTransaction(
     .single();
 
   if (txError) throw txError;
+  if (input.type === 'debt' && items) {
+    await adjustProductStocks(
+      shopId,
+      items
+        .filter((it): it is LineItem & { product_id: string } => Boolean(it.product_id))
+        .map((it) => ({ product_id: it.product_id, delta: -it.qty })),
+    );
+  }
 
   const [custRes, txs] = await Promise.all([
     supabase
@@ -2504,21 +3086,47 @@ export async function addCashEntry(
   const comment = (input.comment ?? '').trim();
   const createdByRole: UserRole = input.created_by_role === 'seller' ? 'seller' : 'owner';
   const createdAt = input.created_at || new Date().toISOString();
+  const customerId = input.customer_id || null;
+  const items = input.items && input.items.length > 0 ? input.items : null;
+  const discountAmount = roundMoney(Number(input.discount_amount ?? 0));
+  const discountPercent =
+    input.discount_percent !== null && input.discount_percent !== undefined
+      ? Number(input.discount_percent)
+      : null;
+  const costTotal =
+    input.cost_total !== null && input.cost_total !== undefined
+      ? roundMoney(Number(input.cost_total))
+      : null;
 
   if (IS_DEMO_MODE) {
     const db = readDemoDb();
     const entry: CashEntry = {
       id: makeId(),
       shop_id: shopId,
+      customer_id: customerId,
       type: input.type,
       payment_method: input.payment_method,
       category: input.category,
       amount,
       comment,
+      items,
+      discount_amount: discountAmount,
+      discount_percent: discountPercent,
+      cost_total: costTotal,
       created_by_role: createdByRole,
       created_at: createdAt,
     };
     db.cash_entries.push(entry);
+    if (input.type === 'income' && items) {
+      for (const item of items) {
+        if (!item.product_id) continue;
+        const prod = db.products.find((p) => p.id === item.product_id && p.shop_id === shopId);
+        if (prod) {
+          prod.stock = Math.max(0, Math.round((prod.stock - item.qty) * 1000) / 1000);
+          prod.updated_at = new Date().toISOString();
+        }
+      }
+    }
     writeDemoDb(db);
     return { entry, queued: false };
   }
@@ -2527,11 +3135,16 @@ export async function addCashEntry(
     const localEntry: CashEntry = {
       id: `offline_${makeId()}`,
       shop_id: shopId,
+      customer_id: customerId,
       type: input.type,
       payment_method: input.payment_method,
       category: input.category,
       amount,
       comment,
+      items,
+      discount_amount: discountAmount,
+      discount_percent: discountPercent,
+      cost_total: costTotal,
       created_by_role: createdByRole,
       created_at: createdAt,
       pending_sync: true,
@@ -2542,8 +3155,13 @@ export async function addCashEntry(
       shopId,
       payload: {
         ...input,
+        customer_id: customerId,
         amount,
         comment,
+        items,
+        discount_amount: discountAmount,
+        discount_percent: discountPercent,
+        cost_total: costTotal,
         created_by_role: createdByRole,
         created_at: createdAt,
       },
@@ -2556,11 +3174,16 @@ export async function addCashEntry(
     .from('cash_entries')
     .insert({
       shop_id: shopId,
+      customer_id: customerId,
       type: input.type,
       payment_method: input.payment_method,
       category: input.category,
       amount,
       comment: comment || null,
+      items,
+      discount_amount: discountAmount,
+      discount_percent: discountPercent,
+      cost_total: costTotal,
       created_by_role: createdByRole,
       created_at: createdAt,
     })
@@ -2568,6 +3191,14 @@ export async function addCashEntry(
     .single();
 
   if (error) throw error;
+  if (input.type === 'income' && items) {
+    await adjustProductStocks(
+      shopId,
+      items
+        .filter((it): it is LineItem & { product_id: string } => Boolean(it.product_id))
+        .map((it) => ({ product_id: it.product_id, delta: -it.qty })),
+    );
+  }
   return { entry: normalizeCashEntryRow(data as Record<string, unknown>), queued: false };
 }
 
@@ -3262,4 +3893,402 @@ export async function resetDemoData(shopName?: string, language?: Language): Pro
   const seeded = seedDemoData(shop);
   writeDemoDb(seeded);
   return { ...shop };
+}
+
+// ============================================================================
+// Products (Lightweight Inventory up to 500 items) & Product Returns (v8.0)
+// ============================================================================
+
+export async function getProducts(shopId: string): Promise<Product[]> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    return [...db.products]
+      .filter((p) => p.shop_id === shopId)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('products')
+    .select('*')
+    .eq('shop_id', shopId)
+    .order('name', { ascending: true })
+    .limit(600);
+
+  if (error) throw error;
+  return (data ?? []).map((row) => normalizeProductRow(row as Record<string, unknown>));
+}
+
+export async function createProduct(
+  shopId: string,
+  input: CreateProductInput,
+): Promise<Product> {
+  const now = new Date().toISOString();
+  const stock = Math.max(0, Math.round(Number(input.stock ?? 0) * 1000) / 1000);
+  const minStock = Math.max(0, Math.round(Number(input.min_stock ?? 5) * 1000) / 1000);
+  const sellPrice = Math.max(0, roundMoney(Number(input.sell_price ?? 0)));
+  const buyPrice =
+    input.buy_price !== null && input.buy_price !== undefined
+      ? Math.max(0, roundMoney(Number(input.buy_price)))
+      : null;
+
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    const maxProducts = db.shop?.max_products ?? 500;
+    const count = db.products.filter((p) => p.shop_id === shopId).length;
+    if (count >= maxProducts) {
+      throw new Error(`Product limit reached (${maxProducts})`);
+    }
+    const product: Product = {
+      id: makeId(),
+      shop_id: shopId,
+      name: input.name.trim(),
+      category: input.category,
+      unit: input.unit,
+      stock,
+      min_stock: minStock,
+      buy_price: buyPrice,
+      sell_price: sellPrice,
+      supplier_id: input.supplier_id || null,
+      created_at: now,
+      updated_at: now,
+    };
+    db.products.push(product);
+    writeDemoDb(db);
+    return { ...product };
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const { data, error } = await supabase
+    .from('products')
+    .insert({
+      shop_id: shopId,
+      name: input.name.trim(),
+      category: input.category,
+      unit: input.unit,
+      stock,
+      min_stock: minStock,
+      buy_price: buyPrice,
+      sell_price: sellPrice,
+      supplier_id: input.supplier_id || null,
+      created_at: now,
+      updated_at: now,
+    })
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return normalizeProductRow(data as Record<string, unknown>);
+}
+
+export async function updateProduct(
+  shopId: string,
+  productId: string,
+  patch: UpdateProductInput,
+): Promise<Product> {
+  const now = new Date().toISOString();
+
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    const idx = db.products.findIndex((p) => p.id === productId && p.shop_id === shopId);
+    if (idx === -1) throw new Error('Product not found');
+    const cur = db.products[idx];
+    const updated: Product = {
+      ...cur,
+      ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+      ...(patch.category !== undefined ? { category: patch.category } : {}),
+      ...(patch.unit !== undefined ? { unit: patch.unit } : {}),
+      ...(patch.stock !== undefined
+        ? { stock: Math.max(0, Math.round(Number(patch.stock) * 1000) / 1000) }
+        : {}),
+      ...(patch.min_stock !== undefined
+        ? { min_stock: Math.max(0, Math.round(Number(patch.min_stock) * 1000) / 1000) }
+        : {}),
+      ...(patch.buy_price !== undefined
+        ? {
+            buy_price:
+              patch.buy_price === null ? null : Math.max(0, roundMoney(Number(patch.buy_price))),
+          }
+        : {}),
+      ...(patch.sell_price !== undefined
+        ? { sell_price: Math.max(0, roundMoney(Number(patch.sell_price))) }
+        : {}),
+      ...(patch.supplier_id !== undefined ? { supplier_id: patch.supplier_id || null } : {}),
+      updated_at: now,
+    };
+    db.products[idx] = updated;
+    writeDemoDb(db);
+    return { ...updated };
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const payload: Record<string, unknown> = { updated_at: now };
+  if (patch.name !== undefined) payload.name = patch.name.trim();
+  if (patch.category !== undefined) payload.category = patch.category;
+  if (patch.unit !== undefined) payload.unit = patch.unit;
+  if (patch.stock !== undefined) {
+    payload.stock = Math.max(0, Math.round(Number(patch.stock) * 1000) / 1000);
+  }
+  if (patch.min_stock !== undefined) {
+    payload.min_stock = Math.max(0, Math.round(Number(patch.min_stock) * 1000) / 1000);
+  }
+  if (patch.buy_price !== undefined) {
+    payload.buy_price =
+      patch.buy_price === null ? null : Math.max(0, roundMoney(Number(patch.buy_price)));
+  }
+  if (patch.sell_price !== undefined) {
+    payload.sell_price = Math.max(0, roundMoney(Number(patch.sell_price)));
+  }
+  if (patch.supplier_id !== undefined) payload.supplier_id = patch.supplier_id || null;
+
+  const { data, error } = await supabase
+    .from('products')
+    .update(payload)
+    .eq('id', productId)
+    .eq('shop_id', shopId)
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return normalizeProductRow(data as Record<string, unknown>);
+}
+
+export async function deleteProduct(shopId: string, productId: string): Promise<void> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    db.products = db.products.filter((p) => !(p.id === productId && p.shop_id === shopId));
+    writeDemoDb(db);
+    return;
+  }
+
+  if (!supabase) throw new Error('Supabase client is not initialized');
+  const { error } = await supabase
+    .from('products')
+    .delete()
+    .eq('id', productId)
+    .eq('shop_id', shopId);
+
+  if (error) throw error;
+}
+
+export async function adjustProductStocks(
+  shopId: string,
+  deltas: Array<{ product_id: string; delta: number }>,
+): Promise<void> {
+  if (deltas.length === 0) return;
+  const now = new Date().toISOString();
+
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    for (const { product_id, delta } of deltas) {
+      const prod = db.products.find((p) => p.id === product_id && p.shop_id === shopId);
+      if (prod) {
+        prod.stock = Math.max(0, Math.round((prod.stock + delta) * 1000) / 1000);
+        prod.updated_at = now;
+      }
+    }
+    writeDemoDb(db);
+    return;
+  }
+
+  if (!supabase) return;
+  for (const { product_id, delta } of deltas) {
+    const { data } = await supabase
+      .from('products')
+      .select('stock')
+      .eq('id', product_id)
+      .eq('shop_id', shopId)
+      .maybeSingle();
+    if (!data) continue;
+    const current = Number((data as { stock?: unknown }).stock ?? 0);
+    const nextStock = Math.max(0, Math.round((current + delta) * 1000) / 1000);
+    await supabase
+      .from('products')
+      .update({ stock: nextStock, updated_at: now })
+      .eq('id', product_id)
+      .eq('shop_id', shopId);
+  }
+}
+
+export async function restockProduct(
+  shopId: string,
+  input: RestockProductInput,
+  role: UserRole = 'owner',
+): Promise<{
+  product: Product;
+  cashEntry: CashEntry | null;
+  supplierTransaction: SupplierTransaction | null;
+}> {
+  const qty = Math.max(0.001, Math.round(Number(input.qty) * 1000) / 1000);
+  const unitPrice = Math.max(0, roundMoney(Number(input.unit_buy_price)));
+  const totalCost = roundMoney(qty * unitPrice);
+
+  const products = await getProducts(shopId);
+  const existing = products.find((p) => p.id === input.product_id);
+  if (!existing) throw new Error('Product not found');
+
+  const updatedProduct = await updateProduct(shopId, existing.id, {
+    stock: Math.round((existing.stock + qty) * 1000) / 1000,
+    ...(input.update_base_buy_price ? { buy_price: unitPrice } : {}),
+    ...(input.supplier_id ? { supplier_id: input.supplier_id } : {}),
+  });
+
+  const lineItem: LineItem = {
+    product_id: existing.id,
+    name: existing.name,
+    unit: existing.unit,
+    qty,
+    base_price: existing.buy_price ?? unitPrice,
+    unit_price: unitPrice,
+    buy_price: unitPrice,
+  };
+  const autoComment =
+    input.comment?.trim() || `${existing.name} ×${qty} (${unitPrice} с.)`;
+
+  let cashEntry: CashEntry | null = null;
+  let supplierTransaction: SupplierTransaction | null = null;
+
+  if (input.payment_mode === 'cash' && totalCost > 0) {
+    const res = await addCashEntry(shopId, {
+      type: 'expense',
+      payment_method: input.payment_method ?? 'cash',
+      category: 'wholesale',
+      amount: totalCost,
+      comment: autoComment,
+      items: [lineItem],
+      created_by_role: role,
+    });
+    cashEntry = res.entry;
+  } else if (input.payment_mode === 'supplier_debt' && input.supplier_id && totalCost > 0) {
+    const res = await addSupplierTransaction(shopId, {
+      supplier_id: input.supplier_id,
+      type: 'goods_received',
+      amount: totalCost,
+      comment: autoComment,
+      due_date: input.due_date ?? null,
+      items: [lineItem],
+      created_by_role: role,
+    });
+    supplierTransaction = res.transaction;
+  }
+
+  return { product: updatedProduct, cashEntry, supplierTransaction };
+}
+
+export async function getProductReturns(shopId: string): Promise<ProductReturn[]> {
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    return sortByCreatedDesc(db.product_returns.filter((r) => r.shop_id === shopId));
+  }
+
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('product_returns')
+    .select('*')
+    .eq('shop_id', shopId)
+    .order('created_at', { ascending: false })
+    .limit(500);
+
+  if (error) throw error;
+  return (data ?? []).map((row) => normalizeProductReturnRow(row as Record<string, unknown>));
+}
+
+export async function createProductReturn(
+  shopId: string,
+  input: CreateProductReturnInput,
+): Promise<{
+  productReturn: ProductReturn;
+  cashEntry: CashEntry | null;
+  customerTx: Transaction | null;
+}> {
+  const now = new Date().toISOString();
+  const totalAmount = roundMoney(Math.max(0, input.total_amount));
+  const role: UserRole = input.created_by_role === 'seller' ? 'seller' : 'owner';
+
+  let productReturn: ProductReturn;
+
+  if (IS_DEMO_MODE) {
+    const db = readDemoDb();
+    productReturn = {
+      id: makeId(),
+      shop_id: shopId,
+      customer_id: input.customer_id || null,
+      source_type: input.source_type,
+      source_id: input.source_id || null,
+      items: input.items,
+      total_amount: totalAmount,
+      refund_method: input.refund_method,
+      reason: input.reason?.trim() || null,
+      created_by_role: role,
+      created_at: now,
+    };
+    db.product_returns.push(productReturn);
+    writeDemoDb(db);
+  } else {
+    if (!supabase) throw new Error('Supabase client is not initialized');
+    const { data, error } = await supabase
+      .from('product_returns')
+      .insert({
+        shop_id: shopId,
+        customer_id: input.customer_id || null,
+        source_type: input.source_type,
+        source_id: input.source_id || null,
+        items: input.items,
+        total_amount: totalAmount,
+        refund_method: input.refund_method,
+        reason: input.reason?.trim() || null,
+        created_by_role: role,
+        created_at: now,
+      })
+      .select('*')
+      .single();
+    if (error) throw error;
+    productReturn = normalizeProductReturnRow(data as Record<string, unknown>);
+  }
+
+  // Restock items marked as 'restock' (defect items are NOT returned to sellable stock)
+  const restockDeltas = input.items
+    .filter(
+      (it): it is ProductReturnItem & { product_id: string } =>
+        it.condition === 'restock' && Boolean(it.product_id),
+    )
+    .map((it) => ({ product_id: it.product_id, delta: it.qty }));
+
+  if (restockDeltas.length > 0) {
+    await adjustProductStocks(shopId, restockDeltas);
+  }
+
+  const itemSummary = input.items.map((it) => `${it.name} ×${it.qty}`).join(', ');
+  const commentText = input.reason?.trim()
+    ? `Возврат: ${itemSummary} (${input.reason.trim()})`
+    : `Возврат: ${itemSummary}`;
+
+  let cashEntry: CashEntry | null = null;
+  let customerTx: Transaction | null = null;
+
+  if (totalAmount > 0) {
+    if (input.refund_method === 'reduce_debt' && input.customer_id) {
+      const res = await addTransaction(shopId, {
+        customer_id: input.customer_id,
+        type: 'payment',
+        amount: totalAmount,
+        comment: commentText,
+        created_by_role: role,
+      });
+      customerTx = res.transaction;
+    } else if (input.refund_method === 'cash' || input.refund_method === 'qr_card') {
+      const res = await addCashEntry(shopId, {
+        customer_id: input.customer_id || null,
+        type: 'expense',
+        payment_method: input.refund_method,
+        category: 'other',
+        amount: totalAmount,
+        comment: commentText,
+        created_by_role: role,
+      });
+      cashEntry = res.entry;
+    }
+  }
+
+  return { productReturn, cashEntry, customerTx };
 }

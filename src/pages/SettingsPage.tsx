@@ -8,6 +8,7 @@ import {
   Globe,
   KeyRound,
   Lock,
+  Package,
   RotateCcw,
   ShieldCheck,
   Sparkles,
@@ -45,12 +46,14 @@ interface SettingsPageProps {
   onLanguageChange: (lang: Language) => void;
   onUpdateShopName: (name: string) => Promise<void>;
   onUpdateShopPayment: (patch: Partial<ShopPaymentSettings>) => Promise<boolean>;
+  onToggleInventory?: (enabled: boolean) => Promise<void>;
   onResetDemo: () => Promise<void>;
   onOpenPinModal: (mode: PinModalMode) => void;
   onSwitchToSeller: () => void;
   onTogglePrivacyDefault: (enabled: boolean) => Promise<void>;
   onChangeSellerEditPolicy: (policy: SellerEditPolicy) => Promise<void>;
   onToggleSellerStrictPrivacy: (strict: boolean) => Promise<void>;
+  onToggleSellerAllowReturns?: (allow: boolean) => Promise<void>;
   onNotify: (message: string) => void;
 }
 
@@ -63,16 +66,18 @@ export function SettingsPage({
   onLanguageChange,
   onUpdateShopName,
   onUpdateShopPayment,
+  onToggleInventory,
   onResetDemo,
   onOpenPinModal,
   onSwitchToSeller,
   onTogglePrivacyDefault,
   onChangeSellerEditPolicy,
   onToggleSellerStrictPrivacy,
+  onToggleSellerAllowReturns,
   onNotify,
 }: SettingsPageProps) {
   const t = translations[language];
-  const { hasPin, isSeller, sellerEditPolicy, sellerStrictPrivacy } = useSecurity();
+  const { hasPin, isSeller, sellerEditPolicy, sellerStrictPrivacy, sellerAllowReturns } = useSecurity();
   const shopNameId = useId();
   const shopNameErrId = useId();
 
@@ -482,6 +487,84 @@ export function SettingsPage({
                   {isSaving ? t.saving : t.save}
                 </button>
               </form>
+            </section>
+
+            {/* Store Modules (Inventory toggle & Seller Returns toggle) */}
+            <section className="app-card rounded-3xl p-5 space-y-4">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
+                  <Package className="h-4.5 w-4.5" aria-hidden="true" />
+                </span>
+                <h2 className="text-sm font-bold text-[var(--text)]">
+                  {t.settingsModulesSection}
+                </h2>
+              </div>
+
+              {onToggleInventory && (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[var(--text)]">
+                      {t.settingsInventoryToggle}
+                    </p>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {t.settingsInventoryHint}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={shop.inventory_enabled !== false}
+                    onClick={() => {
+                      triggerHapticSelection();
+                      void onToggleInventory(shop.inventory_enabled === false);
+                    }}
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                      shop.inventory_enabled !== false
+                        ? 'bg-[var(--color-accent)]'
+                        : 'bg-[var(--border-strong)]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                        shop.inventory_enabled !== false ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
+
+              {onToggleSellerAllowReturns && (
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border)]">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[var(--text)]">
+                      {t.settingsSellerAllowReturns}
+                    </p>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {t.settingsSellerAllowReturnsHint}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={sellerAllowReturns}
+                    onClick={() => {
+                      triggerHapticSelection();
+                      void onToggleSellerAllowReturns(!sellerAllowReturns);
+                    }}
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                      sellerAllowReturns
+                        ? 'bg-[var(--color-accent)]'
+                        : 'bg-[var(--border-strong)]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                        sellerAllowReturns ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
             </section>
 
             {/* Backup CSV */}

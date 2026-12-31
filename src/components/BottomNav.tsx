@@ -6,7 +6,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { BarChart3, ShoppingBag, Users, Wallet } from 'lucide-react';
+import { BarChart3, Home, Package, Wallet } from 'lucide-react';
 import { useScrollDirection } from '../hooks/useScrollDirection';
 import { translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticSelection } from '../lib/telegram';
@@ -54,14 +54,14 @@ export function BottomNav({ activeTab, language, onSelectTab }: BottomNavProps) 
   const t = translations[language];
   const { isScrollingDown } = useScrollDirection({ threshold: 12, topOffset: 40 });
 
-  const items = useMemo<Array<{ id: MainTab; label: string; Icon: typeof Users }>>(
+  const items = useMemo<Array<{ id: MainTab; label: string; Icon: typeof Home }>>(
     () => [
-      { id: 'debts', label: t.navDebts, Icon: Users },
-      { id: 'cashbox', label: t.navCashbox, Icon: Wallet },
-      { id: 'procurement', label: t.navProcurement, Icon: ShoppingBag },
-      { id: 'reports', label: t.navReports, Icon: BarChart3 },
+      { id: 'home', label: t.navHome, Icon: Home },
+      { id: 'finance', label: t.navFinance, Icon: Wallet },
+      { id: 'goods', label: t.navGoods, Icon: Package },
+      { id: 'reports', label: t.navReportsV8, Icon: BarChart3 },
     ],
-    [t.navCashbox, t.navDebts, t.navProcurement, t.navReports],
+    [t.navFinance, t.navGoods, t.navHome, t.navReportsV8],
   );
 
   const activeIndex = Math.max(

@@ -22,8 +22,11 @@ import type {
   CashCategory,
   Customer,
   Language,
+  LineItem,
   ParsedVoiceResult,
   PaymentMethod,
+  Product,
+  ReturnCondition,
 } from '../types';
 import {
   inferCashCategory,
@@ -40,6 +43,16 @@ export type ConfirmedVoiceAction =
       newCustomerName: string | null;
       amount: number;
       comment: string;
+      items?: LineItem[] | null;
+    }
+  | {
+      kind: 'sale';
+      customerId: string | null;
+      amount: number;
+      paymentMethod: PaymentMethod;
+      comment: string;
+      items?: LineItem[] | null;
+      discountPercent?: number | null;
     }
   | {
       kind: 'cash_income' | 'cash_expense';
@@ -47,11 +60,25 @@ export type ConfirmedVoiceAction =
       paymentMethod: PaymentMethod;
       category: CashCategory;
       comment: string;
+    }
+  | {
+      kind: 'shopping_list';
+      itemName: string;
+    }
+  | {
+      kind: 'product_return';
+      customerId: string | null;
+      amount: number;
+      condition: ReturnCondition;
+      paymentMethod: PaymentMethod;
+      comment: string;
+      items?: LineItem[] | null;
     };
 
 interface VoiceInputModalProps {
   open: boolean;
   customers: Customer[];
+  products?: Product[];
   lang: Language;
   isSaving: boolean;
   onClose: () => void;
@@ -59,7 +86,14 @@ interface VoiceInputModalProps {
 }
 
 type ModalPhase = 'idle' | 'recording' | 'processing' | 'confirm';
-type EditableIntent = 'debt' | 'payment' | 'cash_income' | 'cash_expense';
+type EditableIntent =
+  | 'sale'
+  | 'debt'
+  | 'payment'
+  | 'cash_income'
+  | 'cash_expense'
+  | 'shopping_list'
+  | 'product_return';
 
 const MAX_RECORDING_SECONDS = 15;
 const NEW_CUSTOMER_VALUE = '__new_customer__';
@@ -67,6 +101,7 @@ const NEW_CUSTOMER_VALUE = '__new_customer__';
 export function VoiceInputModal({
   open,
   customers,
+  products = [],
   lang,
   isSaving,
   onClose,
@@ -88,11 +123,13 @@ export function VoiceInputModal({
   // Editable confirmation state
   const [transcript, setTranscript] = useState('');
   const [wasUnknownIntent, setWasUnknownIntent] = useState(false);
-  const [intent, setIntent] = useState<EditableIntent>('debt');
+  const [intent, setIntent] = useState<EditableIntent>('sale');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
   const [newCustomerName, setNewCustomerName] = useState('');
   const [amountRaw, setAmountRaw] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [returnCondition, setReturnCondition] = useState<ReturnCondition>('restock');
+  const [parsedItems, setParsedItems] = useState<LineItem[]>([]);
   const [comment, setComment] = useState('');
   const [formError, setFormError] = useState('');
 
@@ -147,9 +184,29 @@ export function VoiceInputModal({
       setTranscript(parsed.transcript);
       const isUnknown = parsed.intent === 'unknown';
       setWasUnknownIntent(isUnknown);
-      setIntent(parsed.intent === 'unknown' ? 'debt' : parsed.intent);
+      const mappedIntent: EditableIntent =
+        parsed.intent === 'unknown' || parsed.intent === 'restock'
+          ? 'sale'
+          : parsed.intent;
+      setIntent(mappedIntent);
       setAmountRaw(parsed.amount !== null ? String(parsed.amount).replace('.', ',') : '');
       setPaymentMethod(parsed.payment_method);
+      setReturnCondition(parsed.return_condition ?? 'restock');
+      setParsedItems(
+        (parsed.items ?? []).map((it) => {
+          const prod = products.find((p) => p.id === it.product_id);
+          const unitPrice = it.unit_price ?? prod?.sell_price ?? 0;
+          return {
+            product_id: it.product_id ?? null,
+            name: it.name,
+            unit: it.unit ?? prod?.unit ?? 'pcs',
+            qty: it.qty,
+            base_price: prod?.sell_price ?? unitPrice,
+            unit_price: unitPrice,
+            buy_price: prod?.buy_price ?? null,
+          };
+        }),
+      );
       setComment(parsed.comment);
       setFormError('');
 
@@ -160,14 +217,18 @@ export function VoiceInputModal({
         setSelectedCustomerId(NEW_CUSTOMER_VALUE);
         setNewCustomerName(parsed.customer_name);
       } else {
-        setSelectedCustomerId(customers[0]?.id ?? NEW_CUSTOMER_VALUE);
+        setSelectedCustomerId(
+          mappedIntent === 'sale' || mappedIntent === 'product_return'
+            ? ''
+            : customers[0]?.id ?? NEW_CUSTOMER_VALUE,
+        );
         setNewCustomerName('');
       }
 
       setPhase('confirm');
       triggerHapticNotification('success');
     },
-    [customers],
+    [customers, products],
   );
 
   const handleAnalyzeText = (phrase: string) => {
@@ -175,7 +236,7 @@ export function VoiceInputModal({
     if (!clean) return;
     triggerHapticImpact('light');
     setErrorMsg('');
-    const parsed = parseVoiceTextLocally(clean, customers);
+    const parsed = parseVoiceTextLocally(clean, customers, products);
     applyParsedResult(parsed);
   };
 
@@ -245,6 +306,7 @@ export function VoiceInputModal({
             audioBlob,
             mimeType: resolvedMime,
             customers,
+            products,
             language: lang,
           });
           applyParsedResult(parsed);
@@ -280,6 +342,16 @@ export function VoiceInputModal({
 
   const handleConfirmSubmit = async (e: FormEvent) => {
     e.preventDefault();
+
+    if (intent === 'shopping_list') {
+      const itemName = comment.trim() || transcript.trim();
+      if (!itemName) return;
+      setFormError('');
+      const ok = await onConfirm({ kind: 'shopping_list', itemName });
+      if (ok) onClose();
+      return;
+    }
+
     const parsedAmount = parseDecimalInput(amountRaw);
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       setFormError(t.txAmountError);
@@ -308,6 +380,42 @@ export function VoiceInputModal({
         newCustomerName: isNew ? trimmedNewName : null,
         amount: parsedAmount,
         comment: comment.trim(),
+        items: parsedItems.length > 0 ? parsedItems : null,
+      });
+      if (ok) onClose();
+      return;
+    }
+
+    if (intent === 'sale') {
+      setFormError('');
+      const ok = await onConfirm({
+        kind: 'sale',
+        customerId:
+          selectedCustomerId && selectedCustomerId !== NEW_CUSTOMER_VALUE
+            ? selectedCustomerId
+            : null,
+        amount: parsedAmount,
+        paymentMethod,
+        comment: comment.trim(),
+        items: parsedItems.length > 0 ? parsedItems : null,
+      });
+      if (ok) onClose();
+      return;
+    }
+
+    if (intent === 'product_return') {
+      setFormError('');
+      const ok = await onConfirm({
+        kind: 'product_return',
+        customerId:
+          selectedCustomerId && selectedCustomerId !== NEW_CUSTOMER_VALUE
+            ? selectedCustomerId
+            : null,
+        amount: parsedAmount,
+        condition: returnCondition,
+        paymentMethod,
+        comment: comment.trim(),
+        items: parsedItems.length > 0 ? parsedItems : null,
       });
       if (ok) onClose();
       return;
@@ -324,12 +432,15 @@ export function VoiceInputModal({
     if (ok) onClose();
   };
 
-  const isCustomerIntent = intent === 'debt' || intent === 'payment';
+  const isCustomerIntent =
+    intent === 'debt' || intent === 'payment' || intent === 'sale' || intent === 'product_return';
   const intentOptions: Array<{ id: EditableIntent; label: string }> = [
+    { id: 'sale', label: t.voiceIntentSale },
     { id: 'debt', label: t.voiceIntentDebt },
     { id: 'payment', label: t.voiceIntentPayment },
-    { id: 'cash_income', label: t.voiceIntentCashIncome },
     { id: 'cash_expense', label: t.voiceIntentCashExpense },
+    { id: 'product_return', label: t.voiceIntentReturn },
+    { id: 'shopping_list', label: t.voiceIntentShopping },
   ];
 
   const formattedTimer = `00:${String(Math.min(MAX_RECORDING_SECONDS, elapsedSec)).padStart(2, '0')}`;
@@ -414,7 +525,7 @@ export function VoiceInputModal({
               </div>
 
               <div className="flex flex-col gap-1.5">
-                {t.voiceDemoExamples.map((phrase) => (
+                {t.voiceSampleV8.map((phrase) => (
                   <button
                     key={phrase}
                     type="button"

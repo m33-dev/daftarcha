@@ -56,6 +56,7 @@ interface ProcurementPageProps {
   onOpenSettings: () => void;
   onRequestUnlockOwner?: (reason?: string) => void;
   onNotify: (message: string) => void;
+  embedded?: boolean;
 }
 
 export function ProcurementPage({
@@ -76,6 +77,7 @@ export function ProcurementPage({
   onOpenSettings,
   onRequestUnlockOwner,
   onNotify,
+  embedded = false,
 }: ProcurementPageProps) {
   const t = translations[language];
   const { hideSummaryAmounts, hideSupplierAmounts, isSeller } = useSecurity();
@@ -644,30 +646,32 @@ export function ProcurementPage({
           )}
 
           {/* Add Supplier FAB (auto-hides on scroll down) */}
-          <div
-            className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
-            style={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' }}
-          >
-            <div className="flex w-full max-w-lg justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHapticImpact('medium');
-                  onOpenAddSupplier();
-                }}
-                aria-hidden={!fabVisible}
-                tabIndex={fabVisible ? 0 : -1}
-                className={`fab-shadow inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-bold text-[var(--accent-text)] transition-all duration-300 ease-out hover:bg-[var(--accent-hover)] active:scale-95 ${
-                  fabVisible
-                    ? 'pointer-events-auto translate-y-0 opacity-100'
-                    : 'pointer-events-none translate-y-24 opacity-0'
-                }`}
-              >
-                <Plus className="h-5 w-5" aria-hidden="true" />
-                <span>{t.addSupplierFab}</span>
-              </button>
+          {!embedded && (
+            <div
+              className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
+              style={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' }}
+            >
+              <div className="flex w-full max-w-lg justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHapticImpact('medium');
+                    onOpenAddSupplier();
+                  }}
+                  aria-hidden={!fabVisible}
+                  tabIndex={fabVisible ? 0 : -1}
+                  className={`fab-shadow inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-bold text-[var(--accent-text)] transition-all duration-300 ease-out hover:bg-[var(--accent-hover)] active:scale-95 ${
+                    fabVisible
+                      ? 'pointer-events-auto translate-y-0 opacity-100'
+                      : 'pointer-events-none translate-y-24 opacity-0'
+                  }`}
+                >
+                  <Plus className="h-5 w-5" aria-hidden="true" />
+                  <span>{t.addSupplierFab}</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </main>
       )}
     </div>

@@ -3,7 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, Calendar, Check, Clock, X } from 'lucide-r
 import { useSecurity } from '../context/SecurityContext';
 import { formatAmountNumber, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
-import type { Language, Transaction, TransactionType } from '../types';
+import type { Language, LineItem, Product, Transaction, TransactionType } from '../types';
 import { evaluateAmountExpression } from '../utils/calcExpression';
 import {
   addDaysDateString,
@@ -14,8 +14,16 @@ import {
   toLocalDateString,
 } from '../utils/finance';
 import { AmountInputWithCalc } from './AmountInputWithCalc';
+import { LineItemsPicker, type LineItemsResult } from './LineItemsPicker';
 import { ModalSheet } from './ModalSheet';
 import { NativeDatePickerButton } from './NativeDatePickerButton';
+
+export interface TransactionSubmitExtras {
+  items?: LineItem[] | null;
+  discountAmount?: number;
+  discountPercent?: number | null;
+  costTotal?: number | null;
+}
 
 interface TransactionModalProps {
   open: boolean;
@@ -24,6 +32,8 @@ interface TransactionModalProps {
   customerBalance: number;
   initialDueDate?: string | null;
   editingTransaction?: Transaction | null;
+  products?: Product[];
+  inventoryEnabled?: boolean;
   lang: Language;
   isSaving: boolean;
   onClose: () => void;
@@ -32,6 +42,7 @@ interface TransactionModalProps {
     comment: string,
     dueDate: string | null,
     createdAt: string,
+    extras?: TransactionSubmitExtras,
   ) => Promise<void>;
 }
 
@@ -48,6 +59,8 @@ export function TransactionModal({
   customerBalance,
   initialDueDate,
   editingTransaction,
+  products = [],
+  inventoryEnabled = true,
   lang,
   isSaving,
   onClose,
@@ -69,6 +82,11 @@ export function TransactionModal({
 
   const [amountRaw, setAmountRaw] = useState('');
   const [comment, setComment] = useState('');
+  const [lastAutoComment, setLastAutoComment] = useState('');
+  const [lineItems, setLineItems] = useState<LineItem[]>([]);
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [discountPercent, setDiscountPercent] = useState<number | null>(null);
+  const [costTotal, setCostTotal] = useState<number | null>(null);
   const [dueDate, setDueDate] = useState<string>('');
   const [txDate, setTxDate] = useState<string>(todayStr);
   const [amountError, setAmountError] = useState('');
@@ -87,6 +105,11 @@ export function TransactionModal({
     if (editingTransaction) {
       setAmountRaw(formatInitialAmount(editingTransaction.amount));
       setComment(editingTransaction.comment ?? '');
+      setLastAutoComment('');
+      setLineItems(editingTransaction.items ?? []);
+      setDiscountAmount(editingTransaction.discount_amount ?? 0);
+      setDiscountPercent(editingTransaction.discount_percent ?? null);
+      setCostTotal(editingTransaction.cost_total ?? null);
       setDueDate(
         editingTransaction.type === 'debt' ? editingTransaction.due_date ?? '' : '',
       );
@@ -94,6 +117,11 @@ export function TransactionModal({
     } else {
       setAmountRaw('');
       setComment('');
+      setLastAutoComment('');
+      setLineItems([]);
+      setDiscountAmount(0);
+      setDiscountPercent(null);
+      setCostTotal(null);
       setDueDate(type === 'debt' ? initialDueDate ?? '' : '');
       setTxDate(todayStr);
     }
@@ -104,6 +132,21 @@ export function TransactionModal({
     }, 60);
     return () => window.clearTimeout(timer);
   }, [open, type, initialDueDate, editingTransaction, todayStr]);
+
+  const handleLineItemsChange = (result: LineItemsResult) => {
+    setLineItems(result.items);
+    setDiscountAmount(result.discountAmount);
+    setDiscountPercent(result.discountPercent);
+    setCostTotal(result.costTotal);
+    if (result.items.length > 0) {
+      setAmountRaw(formatInitialAmount(result.total));
+      if (amountError) setAmountError('');
+      if (!comment.trim() || comment.trim() === lastAutoComment) {
+        setComment(result.autoComment);
+        setLastAutoComment(result.autoComment);
+      }
+    }
+  };
 
   const handleChipClick = (chip: string) => {
     triggerHapticImpact('light');
@@ -148,7 +191,18 @@ export function TransactionModal({
       resolvedCreatedAt = buildIsoFromDateInput(txDate);
     }
 
-    await onSubmit(parsed, comment.trim(), isDebt ? dueDate || null : null, resolvedCreatedAt);
+    await onSubmit(
+      parsed,
+      comment.trim(),
+      isDebt ? dueDate || null : null,
+      resolvedCreatedAt,
+      {
+        items: lineItems.length > 0 ? lineItems : null,
+        discountAmount,
+        discountPercent,
+        costTotal,
+      },
+    );
   };
 
   const isCustomDueDateSelected =
@@ -232,6 +286,18 @@ export function TransactionModal({
             ) : undefined
           }
         />
+
+        {/* Optional Warehouse LineItemsPicker for debts */}
+        {isDebt && inventoryEnabled && products.length > 0 && (
+          <LineItemsPicker
+            language={lang}
+            products={products}
+            value={lineItems}
+            discountAmount={discountAmount}
+            discountPercent={discountPercent}
+            onChange={handleLineItemsChange}
+          />
+        )}
 
         {/* Operation Date (backdating support) */}
         <div className="flex flex-col gap-2">

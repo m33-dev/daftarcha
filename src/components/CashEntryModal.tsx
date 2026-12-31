@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Banknote, Check, Clock, QrCode } from 'lucide-react';
+import { Banknote, Check, Clock, QrCode, User } from 'lucide-react';
 import { translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type {
@@ -7,8 +7,11 @@ import type {
   CashEntry,
   CashEntryType,
   CreateCashEntryInput,
+  Customer,
   Language,
+  LineItem,
   PaymentMethod,
+  Product,
 } from '../types';
 import { evaluateAmountExpression } from '../utils/calcExpression';
 import {
@@ -19,6 +22,7 @@ import {
   toLocalDateString,
 } from '../utils/finance';
 import { AmountInputWithCalc } from './AmountInputWithCalc';
+import { LineItemsPicker, type LineItemsResult } from './LineItemsPicker';
 import { ModalSheet } from './ModalSheet';
 import { NativeDatePickerButton } from './NativeDatePickerButton';
 
@@ -28,6 +32,9 @@ interface CashEntryModalProps {
   editingEntry?: CashEntry | null;
   lang: Language;
   isSaving: boolean;
+  customers?: Customer[];
+  products?: Product[];
+  inventoryEnabled?: boolean;
   onClose: () => void;
   onSubmit: (input: CreateCashEntryInput) => Promise<void>;
 }
@@ -54,6 +61,9 @@ export function CashEntryModal({
   editingEntry,
   lang,
   isSaving,
+  customers = [],
+  products = [],
+  inventoryEnabled = true,
   onClose,
   onSubmit,
 }: CashEntryModalProps) {
@@ -73,7 +83,13 @@ export function CashEntryModal({
   const [amountRaw, setAmountRaw] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [category, setCategory] = useState<CashCategory>(isIncome ? 'sales' : 'wholesale');
+  const [customerId, setCustomerId] = useState<string>('');
+  const [lineItems, setLineItems] = useState<LineItem[]>([]);
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [discountPercent, setDiscountPercent] = useState<number | null>(null);
+  const [costTotal, setCostTotal] = useState<number | null>(null);
   const [comment, setComment] = useState('');
+  const [lastAutoComment, setLastAutoComment] = useState('');
   const [txDate, setTxDate] = useState<string>(todayStr);
   const [amountError, setAmountError] = useState('');
 
@@ -83,19 +99,46 @@ export function CashEntryModal({
       setAmountRaw(formatInitialAmount(editingEntry.amount));
       setPaymentMethod(editingEntry.payment_method);
       setCategory(editingEntry.category);
+      setCustomerId(editingEntry.customer_id ?? '');
+      setLineItems(editingEntry.items ?? []);
+      setDiscountAmount(editingEntry.discount_amount ?? 0);
+      setDiscountPercent(editingEntry.discount_percent ?? null);
+      setCostTotal(editingEntry.cost_total ?? null);
       setComment(editingEntry.comment ?? '');
+      setLastAutoComment('');
       setTxDate(isoToLocalDateString(editingEntry.created_at) || todayStr);
     } else {
       setAmountRaw('');
       setPaymentMethod('cash');
       setCategory(type === 'income' ? 'sales' : 'wholesale');
+      setCustomerId('');
+      setLineItems([]);
+      setDiscountAmount(0);
+      setDiscountPercent(null);
+      setCostTotal(null);
       setComment('');
+      setLastAutoComment('');
       setTxDate(todayStr);
     }
     setAmountError('');
     const timer = window.setTimeout(() => amountRef.current?.focus(), 60);
     return () => window.clearTimeout(timer);
   }, [open, type, editingEntry, todayStr]);
+
+  const handleLineItemsChange = (result: LineItemsResult) => {
+    setLineItems(result.items);
+    setDiscountAmount(result.discountAmount);
+    setDiscountPercent(result.discountPercent);
+    setCostTotal(result.costTotal);
+    if (result.items.length > 0) {
+      setAmountRaw(formatInitialAmount(result.total));
+      if (amountError) setAmountError('');
+      if (!comment.trim() || comment.trim() === lastAutoComment) {
+        setComment(result.autoComment);
+        setLastAutoComment(result.autoComment);
+      }
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -115,11 +158,16 @@ export function CashEntryModal({
     }
 
     await onSubmit({
+      customer_id: isIncome ? customerId || null : null,
       type: effectiveType,
       payment_method: paymentMethod,
       category,
       amount: parsed,
       comment: comment.trim(),
+      items: lineItems.length > 0 ? lineItems : null,
+      discount_amount: discountAmount,
+      discount_percent: discountPercent,
+      cost_total: costTotal,
       created_at: resolvedCreatedAt,
     });
   };
@@ -172,6 +220,40 @@ export function CashEntryModal({
           error={amountError}
           placeholder={t.txAmountPlaceholder}
         />
+
+        {/* Optional Customer link for paid-immediately sales */}
+        {isIncome && customers.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <label className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              <User className="h-3.5 w-3.5" aria-hidden="true" />
+              {t.saleCustomerLabel}
+            </label>
+            <select
+              value={customerId}
+              onChange={(e) => setCustomerId(e.target.value)}
+              className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] outline-none"
+            >
+              <option value="">{t.saleCustomerNone}</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {/* Optional Warehouse LineItemsPicker with Discounts */}
+        {isIncome && inventoryEnabled && products.length > 0 && (
+          <LineItemsPicker
+            language={lang}
+            products={products}
+            value={lineItems}
+            discountAmount={discountAmount}
+            discountPercent={discountPercent}
+            onChange={handleLineItemsChange}
+          />
+        )}
 
         {/* Operation Date (backdating support) */}
         <div className="flex flex-col gap-2">

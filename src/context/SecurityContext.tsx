@@ -14,6 +14,7 @@ const ROLE_STORAGE_KEY = 'daftarcha_role_v1';
 const PIN_HASH_STORAGE_KEY = 'daftarcha_pin_hash_v1';
 const SELLER_EDIT_POLICY_KEY = 'daftarcha_seller_edit_policy_v1';
 const SELLER_STRICT_PRIVACY_KEY = 'daftarcha_seller_strict_privacy_v1';
+const SELLER_ALLOW_RETURNS_KEY = 'daftarcha_seller_allow_returns_v1';
 const SELLER_RECENT_CREATED_KEY = 'daftarcha_seller_recent_created_v1';
 const PIN_SALT = 'daftarcha::v3::pin::';
 const SELLER_EDIT_WINDOW_MS = 15 * 60 * 1000;
@@ -139,10 +140,13 @@ interface SecurityContextValue {
   isSeller: boolean;
   sellerEditPolicy: SellerEditPolicy;
   sellerStrictPrivacy: boolean;
+  sellerAllowReturns: boolean;
+  canCreateReturn: boolean;
   togglePrivacyMode: () => boolean;
   setPrivacyMode: (enabled: boolean) => void;
   setSellerEditPolicy: (policy: SellerEditPolicy) => void;
   setSellerStrictPrivacy: (strict: boolean) => void;
+  setSellerAllowReturns: (allowed: boolean) => void;
   canModifyRecord: (record: ModifiableRecord) => boolean;
   setupPin: (pin4: string) => Promise<string>;
   setupPinAndSwitchToSeller: (pin4: string) => Promise<string>;
@@ -166,6 +170,9 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
   const [sellerStrictPrivacy, setSellerStrictPrivacyState] = useState<boolean>(() =>
     readBoolStorage(SELLER_STRICT_PRIVACY_KEY, false),
   );
+  const [sellerAllowReturns, setSellerAllowReturnsState] = useState<boolean>(() =>
+    readBoolStorage(SELLER_ALLOW_RETURNS_KEY, false),
+  );
 
   const isSeller = role === 'seller';
   const isPrivacyLocked = isSeller;
@@ -174,6 +181,7 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
   const hideDetailAmounts = hideCustomerAmounts;
   const hideCashAmounts = isSeller || ownerPrivacyMode;
   const hideSupplierAmounts = isSeller || ownerPrivacyMode;
+  const canCreateReturn = !isSeller || sellerAllowReturns;
 
   useEffect(() => {
     try {
@@ -219,6 +227,14 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
     }
   }, [sellerStrictPrivacy]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SELLER_ALLOW_RETURNS_KEY, String(sellerAllowReturns));
+    } catch {
+      // ignore
+    }
+  }, [sellerAllowReturns]);
+
   const togglePrivacyMode = useCallback((): boolean => {
     // Sellers cannot unlock or toggle aggregate privacy mode
     if (role === 'seller') return false;
@@ -246,6 +262,14 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
     (strict: boolean) => {
       if (role === 'seller') return;
       setSellerStrictPrivacyState(strict);
+    },
+    [role],
+  );
+
+  const setSellerAllowReturns = useCallback(
+    (allowed: boolean) => {
+      if (role === 'seller') return;
+      setSellerAllowReturnsState(allowed);
     },
     [role],
   );
@@ -340,6 +364,9 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
       if (!hasLocalPrivacy && typeof shop.privacy_mode_default === 'boolean') {
         setOwnerPrivacyMode(shop.privacy_mode_default);
       }
+      if (typeof shop.seller_allow_returns === 'boolean') {
+        setSellerAllowReturnsState(shop.seller_allow_returns);
+      }
     } catch {
       // ignore
     }
@@ -360,10 +387,13 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
       isSeller,
       sellerEditPolicy,
       sellerStrictPrivacy,
+      sellerAllowReturns,
+      canCreateReturn,
       togglePrivacyMode,
       setPrivacyMode,
       setSellerEditPolicy,
       setSellerStrictPrivacy,
+      setSellerAllowReturns,
       canModifyRecord,
       setupPin,
       setupPinAndSwitchToSeller,
@@ -386,10 +416,13 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
       isSeller,
       sellerEditPolicy,
       sellerStrictPrivacy,
+      sellerAllowReturns,
+      canCreateReturn,
       togglePrivacyMode,
       setPrivacyMode,
       setSellerEditPolicy,
       setSellerStrictPrivacy,
+      setSellerAllowReturns,
       canModifyRecord,
       setupPin,
       setupPinAndSwitchToSeller,

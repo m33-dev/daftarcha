@@ -9,13 +9,20 @@ import type {
   CashPeriod,
   CreateCashEntryInput,
   CreateCustomerInput,
+  CreateProductInput,
+  CreateProductReturnInput,
   CreateShoppingItemInput,
   CreateSupplierInput,
   Customer,
   Language,
+  LineItem,
+  Product,
+  ProductReturn,
+  RestockProductInput,
   SellerEditPolicy,
   Shop,
   ShoppingItem,
+  ShopProfileUpdate,
   Supplier,
   SupplierTransaction,
   SupplierTransactionType,
@@ -23,6 +30,7 @@ import type {
   TransactionType,
   UpdateCashEntryInput,
   UpdateCustomerInput,
+  UpdateProductInput,
   UpdateSupplierInput,
   UpdateSupplierTransactionInput,
   UpdateTransactionInput,
@@ -123,6 +131,8 @@ export function useDaftarcha() {
   >({});
   const [supplierTxMeta, setSupplierTxMeta] = useState<Record<string, ListPageMeta>>({});
   const [shoppingList, setShoppingList] = useState<ShoppingItem[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productReturns, setProductReturns] = useState<ProductReturn[]>([]);
 
   const [language, setLanguageState] = useState<Language>(readInitialLanguage);
   const [isLoading, setIsLoading] = useState(true);
@@ -184,21 +194,32 @@ export function useDaftarcha() {
   }, [language]);
 
   const loadShopCollections = useCallback(async (shopId: string) => {
-    const [custList, cashList, supList, shopItems, firstCashPage, allTx, allSupTx] =
-      await Promise.all([
-        storage.getCustomers(shopId),
-        storage.getCashEntries(shopId),
-        storage.getSuppliers(shopId),
-        storage.getShoppingList(shopId),
-        storage.getCashEntriesPage(shopId, {
-          limit: CASH_PAGE_SIZE,
-          offset: 0,
-          period: cashFeedQueryRef.current.period,
-          search: cashFeedQueryRef.current.search,
-        }),
-        storage.getAllTransactions(shopId),
-        storage.getAllSupplierTransactions(shopId),
-      ]);
+    const [
+      custList,
+      cashList,
+      supList,
+      shopItems,
+      firstCashPage,
+      allTx,
+      allSupTx,
+      productList,
+      returnList,
+    ] = await Promise.all([
+      storage.getCustomers(shopId),
+      storage.getCashEntries(shopId),
+      storage.getSuppliers(shopId),
+      storage.getShoppingList(shopId),
+      storage.getCashEntriesPage(shopId, {
+        limit: CASH_PAGE_SIZE,
+        offset: 0,
+        period: cashFeedQueryRef.current.period,
+        search: cashFeedQueryRef.current.search,
+      }),
+      storage.getAllTransactions(shopId),
+      storage.getAllSupplierTransactions(shopId),
+      storage.getProducts(shopId),
+      storage.getProductReturns(shopId),
+    ]);
     setCustomers(sortByUpdatedDesc(custList));
     setAllTransactions(sortByCreatedDesc(allTx));
     setCashEntries(sortByCreatedDesc(cashList));
@@ -214,6 +235,8 @@ export function useDaftarcha() {
     setSuppliers(sortByUpdatedDesc(supList));
     setAllSupplierTransactions(sortByCreatedDesc(allSupTx));
     setShoppingList(sortShoppingItems(shopItems));
+    setProducts(productList);
+    setProductReturns(sortByCreatedDesc(returnList));
   }, []);
 
   const loadInitialData = useCallback(async () => {
@@ -236,6 +259,8 @@ export function useDaftarcha() {
         setSuppliers([]);
         setAllSupplierTransactions([]);
         setShoppingList([]);
+        setProducts([]);
+        setProductReturns([]);
       }
     } catch (err) {
       const msg =
@@ -643,6 +668,12 @@ export function useDaftarcha() {
       comment: string,
       dueDate?: string | null,
       createdAt?: string,
+      extra?: {
+        items?: LineItem[] | null;
+        discount_amount?: number;
+        discount_percent?: number | null;
+        cost_total?: number | null;
+      },
     ): Promise<boolean> => {
       if (!shop) return false;
       setIsSaving(true);
@@ -655,7 +686,32 @@ export function useDaftarcha() {
           created_by_role: role,
           due_date: dueDate ?? null,
           created_at: createdAt,
+          items: extra?.items ?? null,
+          discount_amount: extra?.discount_amount ?? 0,
+          discount_percent: extra?.discount_percent ?? null,
+          cost_total: extra?.cost_total ?? null,
         });
+
+        if (type === 'debt' && extra?.items && extra.items.length > 0) {
+          const deducted = new Map<string, number>();
+          for (const it of extra.items) {
+            if (it.product_id) {
+              deducted.set(it.product_id, (deducted.get(it.product_id) ?? 0) + it.qty);
+            }
+          }
+          if (deducted.size > 0) {
+            setProducts((prev) =>
+              prev.map((p) => {
+                const d = deducted.get(p.id);
+                if (!d) return p;
+                return {
+                  ...p,
+                  stock: Math.max(0, Math.round((p.stock - d) * 1000) / 1000),
+                };
+              }),
+            );
+          }
+        }
 
         if (role === 'seller') {
           markSellerCreatedRecord(transaction.id);
@@ -882,6 +938,26 @@ export function useDaftarcha() {
         });
         if (role === 'seller') {
           markSellerCreatedRecord(entry.id);
+        }
+        if (input.type === 'income' && input.items && input.items.length > 0) {
+          const deducted = new Map<string, number>();
+          for (const it of input.items) {
+            if (it.product_id) {
+              deducted.set(it.product_id, (deducted.get(it.product_id) ?? 0) + it.qty);
+            }
+          }
+          if (deducted.size > 0) {
+            setProducts((prev) =>
+              prev.map((p) => {
+                const d = deducted.get(p.id);
+                if (!d) return p;
+                return {
+                  ...p,
+                  stock: Math.max(0, Math.round((p.stock - d) * 1000) / 1000),
+                };
+              }),
+            );
+          }
         }
         setCashEntries((prev) => sortByCreatedDesc([entry, ...prev]));
         if (queued) {
@@ -1371,6 +1447,176 @@ export function useDaftarcha() {
     [shop, language, showToast],
   );
 
+  const updateShopProfile = useCallback(
+    async (patch: ShopProfileUpdate): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        const updated = await storage.updateShop(shop.id, patch);
+        setShop(updated);
+        hydrateFromShop(updated);
+        triggerHapticNotification('success');
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast, hydrateFromShop],
+  );
+
+  const syncNow = useCallback(async (): Promise<boolean> => {
+    if (!shop) return false;
+    setIsSyncing(true);
+    try {
+      if (!IS_DEMO_MODE && isOnline) {
+        await storage.flushOfflineQueue(shop.id);
+        setPendingSyncCount(storage.getOfflineQueueCount());
+      }
+      await loadShopCollections(shop.id);
+      triggerHapticNotification('success');
+      showToast(translations[language].offlineSyncedToast);
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : translations[language].genericError;
+      showToast(msg);
+      return false;
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [shop, isOnline, loadShopCollections, language, showToast]);
+
+  const addProduct = useCallback(
+    async (input: CreateProductInput): Promise<Product | null> => {
+      if (!shop) return null;
+      setIsSaving(true);
+      try {
+        const created = await storage.createProduct(shop.id, input);
+        setProducts((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+        triggerHapticNotification('success');
+        return created;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return null;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  const editProduct = useCallback(
+    async (productId: string, patch: UpdateProductInput): Promise<Product | null> => {
+      if (!shop) return null;
+      setIsSaving(true);
+      try {
+        const updated = await storage.updateProduct(shop.id, productId, patch);
+        setProducts((prev) =>
+          prev
+            .map((p) => (p.id === productId ? updated : p))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        );
+        triggerHapticNotification('success');
+        return updated;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return null;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  const removeProduct = useCallback(
+    async (productId: string): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        await storage.deleteProduct(shop.id, productId);
+        setProducts((prev) => prev.filter((p) => p.id !== productId));
+        triggerHapticNotification('warning');
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, language, showToast],
+  );
+
+  const restockProduct = useCallback(
+    async (input: RestockProductInput): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        const res = await storage.restockProduct(shop.id, input, role);
+        setProducts((prev) =>
+          prev
+            .map((p) => (p.id === res.product.id ? res.product : p))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        );
+        if (res.cashEntry || res.supplierTransaction) {
+          await loadShopCollections(shop.id);
+        }
+        triggerHapticNotification('success');
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, role, language, showToast, loadShopCollections],
+  );
+
+  const recordProductReturn = useCallback(
+    async (input: CreateProductReturnInput): Promise<boolean> => {
+      if (!shop) return false;
+      setIsSaving(true);
+      try {
+        const res = await storage.createProductReturn(shop.id, {
+          ...input,
+          created_by_role: input.created_by_role ?? role,
+        });
+        setProductReturns((prev) => sortByCreatedDesc([res.productReturn, ...prev]));
+        await loadShopCollections(shop.id);
+        if (input.customer_id) {
+          setTransactionsByCustomer((prev) => {
+            const copy = { ...prev };
+            delete copy[input.customer_id!];
+            return copy;
+          });
+        }
+        triggerHapticNotification('success');
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : translations[language].genericError;
+        showToast(msg);
+        triggerHapticNotification('error');
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [shop, role, language, showToast, loadShopCollections],
+  );
+
   const resetDemo = useCallback(async () => {
     setIsSaving(true);
     try {
@@ -1406,6 +1652,8 @@ export function useDaftarcha() {
     transactionsBySupplier,
     supplierTxMeta,
     shoppingList,
+    products,
+    productReturns,
     language,
     isLoading,
     isSaving,
@@ -1419,8 +1667,10 @@ export function useDaftarcha() {
     setLanguage,
     completeOnboarding,
     updateShopName,
+    updateShopProfile,
     updateShopSecurity,
     updateShopPayment,
+    syncNow,
     loadCustomerTransactions,
     loadMoreCustomerTransactions,
     addCustomer,
@@ -1448,6 +1698,11 @@ export function useDaftarcha() {
     recordSupplierTransaction,
     editSupplierTransaction,
     removeSupplierTransaction,
+    addProduct,
+    editProduct,
+    removeProduct,
+    restockProduct,
+    recordProductReturn,
     resetDemo,
   };
 }

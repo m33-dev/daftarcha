@@ -6,6 +6,7 @@ import {
   Download,
   KeyRound,
   Lock,
+  RotateCcw,
   Scale,
   ShieldCheck,
   TrendingUp,
@@ -27,6 +28,7 @@ import type {
   CashEntry,
   Customer,
   Language,
+  ProductReturn,
   ReportPeriod,
   Shop,
   Supplier,
@@ -49,8 +51,10 @@ interface ReportsPageProps {
   suppliers: Supplier[];
   cashEntries: CashEntry[];
   allTransactions: Transaction[];
+  productReturns?: ProductReturn[];
   language: Language;
   onSelectCustomer: (customerId: string) => void;
+  onOpenProfile?: () => void;
   onOpenSettings: () => void;
   onRequestUnlockOwner?: (reason?: string) => void;
   onNotify: (message: string) => void;
@@ -67,8 +71,10 @@ export function ReportsPage({
   suppliers,
   cashEntries,
   allTransactions,
+  productReturns = [],
   language,
   onSelectCustomer,
+  onOpenProfile,
   onOpenSettings,
   onRequestUnlockOwner,
   onNotify,
@@ -96,8 +102,32 @@ export function ReportsPage({
     );
     const netDebtPosition = roundMoney(customersOweUs - weOweSuppliers);
     const businessHealth = roundMoney(cashSummary.profit + customersOweUs - weOweSuppliers);
-    return { customersOweUs, weOweSuppliers, netDebtPosition, businessHealth };
-  }, [customers, suppliers, cashSummary.profit]);
+
+    // Net margin on sales that recorded cost_total
+    let marginSalesRev = 0;
+    let marginSalesCost = 0;
+    for (const e of periodCashEntries) {
+      if (e.type === 'income' && typeof e.cost_total === 'number' && e.cost_total >= 0) {
+        marginSalesRev += e.amount;
+        marginSalesCost += e.cost_total;
+      }
+    }
+    const netMargin = roundMoney(marginSalesRev - marginSalesCost);
+
+    const cutoffMs = Date.now() - period * 24 * 60 * 60 * 1000;
+    const periodReturns = productReturns.filter((r) => new Date(r.created_at).getTime() >= cutoffMs);
+    const returnsTotal = roundMoney(periodReturns.reduce((s, r) => s + r.total_amount, 0));
+
+    return {
+      customersOweUs,
+      weOweSuppliers,
+      netDebtPosition,
+      businessHealth,
+      netMargin,
+      returnsCount: periodReturns.length,
+      returnsTotal,
+    };
+  }, [customers, suppliers, cashSummary.profit, periodCashEntries, productReturns, period]);
 
   const periodComparison = useMemo(
     () => computePeriodComparison(cashEntries, period),
@@ -283,6 +313,7 @@ export function ReportsPage({
         shop={shop}
         language={language}
         subtitle={t.reportsTitle}
+        onOpenProfile={onOpenProfile}
         onOpenSettings={onOpenSettings}
         onRequestUnlockOwner={onRequestUnlockOwner}
       />
@@ -412,6 +443,42 @@ export function ReportsPage({
               </p>
               <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                 {t.navDebts} − {t.procurementTabSuppliers}
+              </p>
+            </div>
+
+            {/* 5. Net Margin on Sales (v8.0) */}
+            <div className="app-card rounded-2xl p-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
+                <TrendingUp className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+                <span className="truncate">{t.reportsNetMarginLabel}</span>
+              </div>
+              <p className="mt-1.5 text-xl font-extrabold text-[var(--success-ink)]">
+                <AnimatedAmount
+                  value={businessMetrics.netMargin}
+                  language={language}
+                  masked={privacyMode}
+                />
+              </p>
+              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                {t.goodsTabInventory}
+              </p>
+            </div>
+
+            {/* 6. Returns & Defect (v8.0) */}
+            <div className="app-card rounded-2xl p-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
+                <RotateCcw className="h-3.5 w-3.5 text-rose-500" aria-hidden="true" />
+                <span className="truncate">{t.reportsReturnsAndDefectLabel}</span>
+              </div>
+              <p className="mt-1.5 text-xl font-extrabold text-[var(--danger-ink)]">
+                <AnimatedAmount
+                  value={businessMetrics.returnsTotal}
+                  language={language}
+                  masked={privacyMode}
+                />
+              </p>
+              <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
+                {t.reportsReturnsCount(businessMetrics.returnsCount)}
               </p>
             </div>
           </div>

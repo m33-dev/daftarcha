@@ -16,8 +16,10 @@ import {
   Pencil,
   Phone,
   Receipt,
+  RotateCcw,
   Search,
   Send,
+  ShoppingBag,
   Trash2,
   X,
 } from 'lucide-react';
@@ -36,7 +38,7 @@ import { useSecurity } from '../context/SecurityContext';
 import { TX_PAGE_SIZE, type ListPageMeta } from '../hooks/useDaftarcha';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
 import { openExternalUrl, triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
-import type { Customer, Language, Shop, Transaction, TransactionType } from '../types';
+import type { CashEntry, Customer, Language, Shop, Transaction, TransactionType } from '../types';
 import {
   formatDueDateLabel,
   isCustomerDueTodayOrPast,
@@ -56,6 +58,7 @@ interface CustomerDetailPageProps {
   shop: Shop;
   customer: Customer | undefined;
   transactions: Transaction[];
+  paidSales?: CashEntry[];
   txMeta?: ListPageMeta;
   language: Language;
   isSaving: boolean;
@@ -70,6 +73,8 @@ interface CustomerDetailPageProps {
   onToggleCustomerShare: (customerId: string, enabled: boolean) => Promise<boolean>;
   onRotateShareToken: (customerId: string) => Promise<boolean>;
   onPreviewPublicCabinet: (token: string) => void;
+  onReturnSale?: (entry: CashEntry) => void;
+  onReturnDebt?: (tx: Transaction) => void;
   onRequestUnlockOwner?: (reason?: string) => void;
   onCopySuccess: (message: string) => void;
 }
@@ -103,6 +108,7 @@ export function CustomerDetailPage({
   shop,
   customer,
   transactions,
+  paidSales = [],
   txMeta,
   language,
   isSaving,
@@ -117,6 +123,8 @@ export function CustomerDetailPage({
   onToggleCustomerShare,
   onRotateShareToken,
   onPreviewPublicCabinet,
+  onReturnSale,
+  onReturnDebt,
   onRequestUnlockOwner,
   onCopySuccess,
 }: CustomerDetailPageProps) {
@@ -543,9 +551,42 @@ export function CustomerDetailPage({
                               </span>
                             )}
                           </div>
-                          <div className="mt-0.5 text-xs text-[var(--text-muted)]">
-                            {isDebt ? t.txDebtLabel : t.txPaymentLabel} ·{' '}
-                            {formatDateTime(tx.created_at, language)}
+                          {tx.items && tx.items.length > 0 && (
+                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                              {tx.items.slice(0, 3).map((item, idx) => (
+                                <span
+                                  key={`${item.product_id || item.name}-${idx}`}
+                                  className="rounded-md bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]"
+                                >
+                                  {item.name} × {item.qty}
+                                </span>
+                              ))}
+                              {tx.discount_amount && tx.discount_amount > 0 && (
+                                <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                                  −{formatSomoni(tx.discount_amount, language)}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+                            <span>
+                              {isDebt ? t.txDebtLabel : t.txPaymentLabel} ·{' '}
+                              {formatDateTime(tx.created_at, language)}
+                            </span>
+                            {isDebt && onReturnDebt && tx.items && tx.items.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  triggerHapticImpact('light');
+                                  onReturnDebt(tx);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400 active:scale-95"
+                              >
+                                <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                                <span>{t.returnItemBtn}</span>
+                              </button>
+                            )}
                           </div>
                           <FifoStatusBadge
                             status={fifo}
@@ -593,6 +634,73 @@ export function CustomerDetailPage({
               </button>
             )}
           </>
+        )}
+
+        {/* Paid-immediately purchases linked to this customer */}
+        {paidSales.length > 0 && (
+          <div className="mt-5 flex flex-col gap-2">
+            <h3 className="px-1 text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">
+              {t.saleCustomerPaidBadge} ({paidSales.length})
+            </h3>
+            <ul className="flex flex-col gap-2">
+              {paidSales.map((sale) => (
+                <li
+                  key={sale.id}
+                  className="app-card flex items-start gap-3 rounded-2xl p-3.5"
+                >
+                  <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                    <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                        {t.saleCustomerPaidBadge}
+                      </span>
+                      {sale.discount_amount && sale.discount_amount > 0 && (
+                        <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                          −{formatSomoni(sale.discount_amount, language)}
+                        </span>
+                      )}
+                    </div>
+                    {sale.items && sale.items.length > 0 ? (
+                      <p className="mt-1 text-xs font-semibold text-[var(--text)]">
+                        {sale.items
+                          .map((i) => `${i.name} × ${i.qty} ${t.productUnits[i.unit]}`)
+                          .join(', ')}
+                      </p>
+                    ) : (
+                      sale.comment && (
+                        <p className="mt-1 text-xs font-semibold text-[var(--text)]">
+                          {sale.comment}
+                        </p>
+                      )
+                    )}
+                    <div className="mt-1 flex items-center gap-2">
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        {formatDateTime(sale.created_at, language)}
+                      </span>
+                      {onReturnSale && sale.items && sale.items.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHapticImpact('light');
+                            onReturnSale(sale);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400 active:scale-95"
+                        >
+                          <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                          <span>{t.returnItemBtn}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right text-sm font-extrabold tabular-nums text-[var(--success-ink)]">
+                    {hideCustomerAmounts ? t.maskedAmount : formatSomoni(sale.amount, language)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </section>
 

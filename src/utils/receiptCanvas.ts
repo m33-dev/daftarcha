@@ -235,8 +235,16 @@ export async function renderReceiptToCanvas(
       const isDebt = tx.type === 'debt';
       const rowTop = y + idx * rowHeight;
 
+      const itemsSummary =
+        tx.items && tx.items.length > 0
+          ? tx.items.map((i) => `${i.name} ×${i.qty}`).join(', ')
+          : '';
+      const baseLabel =
+        itemsSummary || tx.comment || (isDebt ? t.txDefaultDebtComment : t.txDefaultPaymentComment);
       const label =
-        tx.comment || (isDebt ? t.txDefaultDebtComment : t.txDefaultPaymentComment);
+        tx.discount_amount && tx.discount_amount > 0
+          ? `${baseLabel} (−${formatSomoni(tx.discount_amount, lang)})`
+          : baseLabel;
       const amountStr = `${isDebt ? '+' : '−'}${formatSomoni(tx.amount, lang)}`;
 
       ctx.font = `700 13px ${fontStack}`;

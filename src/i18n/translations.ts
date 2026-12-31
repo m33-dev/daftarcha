@@ -1,6 +1,7 @@
 import type { CashCategory, Language, PaymentBank } from '../types';
+import { v8Translations, type V8TranslationStrings } from './v8Translations';
 
-export interface TranslationDict {
+export interface TranslationDict extends V8TranslationStrings {
   appName: string;
   appTagline: string;
   currencyShort: string;
@@ -613,8 +614,9 @@ export interface TranslationDict {
 
 export const translations: Record<Language, TranslationDict> = {
   tg: {
+    ...v8Translations.tg,
     appName: 'Дафтарча',
-    appTagline: 'Ёрдамчии рақамӣ барои мағозаи шумо',
+    appTagline: 'Дафтари ҳушманди мағоза',
     currencyShort: 'с.',
     currencyFull: 'сомонӣ',
     langLabelTg: 'Тоҷикӣ',
@@ -1226,8 +1228,9 @@ export const translations: Record<Language, TranslationDict> = {
   },
 
   ru: {
+    ...v8Translations.ru,
     appName: 'Дафтарча',
-    appTagline: 'Карманный помощник для владельца магазина',
+    appTagline: 'Умная тетрадь магазина',
     currencyShort: 'с.',
     currencyFull: 'сомони',
     langLabelTg: 'Тоҷикӣ',

@@ -16,9 +16,20 @@ export type CustomerFilter = 'all' | 'debt' | 'due_today' | 'overdue' | 'paid';
 
 export type CustomerSort = 'debt_desc' | 'updated_desc' | 'name_asc';
 
-export type MainTab = 'debts' | 'cashbox' | 'procurement' | 'reports';
+/** v8.0 Store OS 4-tab navigation */
+export type MainTab = 'home' | 'finance' | 'goods' | 'reports';
 
-export type ScreenName = MainTab | 'all_customers' | 'customer' | 'supplier' | 'settings';
+export type FinanceSubTab = 'cashbox' | 'debts';
+
+export type GoodsSubTab = 'inventory' | 'shopping' | 'suppliers';
+
+export type ScreenName =
+  | MainTab
+  | 'all_customers'
+  | 'customer'
+  | 'supplier'
+  | 'profile'
+  | 'settings';
 
 export type CashEntryType = 'income' | 'expense';
 
@@ -44,6 +55,117 @@ export type ReportPeriod = 7 | 30 | 180;
 
 export type PaymentBank = 'alif' | 'dc' | 'eskhata' | 'korti_milli' | 'other';
 
+export type ProductCategory =
+  | 'groceries'
+  | 'drinks'
+  | 'bakery_dairy'
+  | 'household'
+  | 'sweets'
+  | 'other';
+
+export type ProductUnit = 'pcs' | 'kg' | 'l' | 'pack';
+
+export interface LineItem {
+  product_id?: string | null;
+  name: string;
+  unit: ProductUnit;
+  qty: number;
+  base_price: number;
+  unit_price: number;
+  buy_price?: number | null;
+}
+
+export type ReturnCondition = 'restock' | 'defect';
+
+export type RefundMethod = 'cash' | 'qr_card' | 'reduce_debt';
+
+export type ReturnSourceType = 'cash_sale' | 'debt' | 'manual';
+
+export interface ProductReturnItem {
+  product_id?: string | null;
+  name: string;
+  unit: ProductUnit;
+  qty: number;
+  unit_price: number;
+  condition: ReturnCondition;
+}
+
+export interface Product {
+  id: string;
+  shop_id: string;
+  name: string;
+  category: ProductCategory;
+  unit: ProductUnit;
+  stock: number;
+  min_stock: number;
+  buy_price: number | null;
+  sell_price: number;
+  supplier_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateProductInput {
+  name: string;
+  category: ProductCategory;
+  unit: ProductUnit;
+  stock: number;
+  min_stock: number;
+  buy_price?: number | null;
+  sell_price: number;
+  supplier_id?: string | null;
+}
+
+export interface UpdateProductInput {
+  name?: string;
+  category?: ProductCategory;
+  unit?: ProductUnit;
+  stock?: number;
+  min_stock?: number;
+  buy_price?: number | null;
+  sell_price?: number;
+  supplier_id?: string | null;
+}
+
+export type RestockPaymentMode = 'cash' | 'supplier_debt' | 'stock_only';
+
+export interface RestockProductInput {
+  product_id: string;
+  qty: number;
+  unit_buy_price: number;
+  update_base_buy_price: boolean;
+  supplier_id?: string | null;
+  payment_mode: RestockPaymentMode;
+  payment_method?: PaymentMethod;
+  comment?: string;
+  due_date?: string | null;
+}
+
+export interface ProductReturn {
+  id: string;
+  shop_id: string;
+  customer_id: string | null;
+  source_type: ReturnSourceType;
+  source_id: string | null;
+  items: ProductReturnItem[];
+  total_amount: number;
+  refund_method: RefundMethod;
+  reason: string | null;
+  created_by_role: UserRole;
+  created_at: string;
+}
+
+export interface CreateProductReturnInput {
+  customer_id?: string | null;
+  source_type: ReturnSourceType;
+  source_id?: string | null;
+  items: ProductReturnItem[];
+  total_amount: number;
+  refund_method: RefundMethod;
+  reason?: string | null;
+  created_by_role?: UserRole;
+}
+
 export interface ShopPaymentSettings {
   payment_bank: PaymentBank | null;
   payment_phone: string | null;
@@ -52,17 +174,31 @@ export interface ShopPaymentSettings {
   include_payment_in_receipt: boolean;
 }
 
+export interface ShopProfileUpdate {
+  name?: string;
+  owner_name?: string | null;
+  phone?: string | null;
+  city?: string | null;
+  inventory_enabled?: boolean;
+  seller_allow_returns?: boolean;
+}
+
 export interface Shop {
   id: string;
   auth_user_id?: string | null;
   telegram_id?: number | null;
   name: string;
+  owner_name?: string | null;
   phone?: string | null;
+  city?: string | null;
   language: Language;
   owner_pin_hash?: string | null;
   privacy_mode_default?: boolean;
   seller_edit_policy?: SellerEditPolicy;
   seller_strict_privacy?: boolean;
+  seller_allow_returns?: boolean;
+  inventory_enabled?: boolean;
+  max_products?: number;
   payment_bank?: PaymentBank | null;
   payment_phone?: string | null;
   payment_card?: string | null;
@@ -98,6 +234,10 @@ export interface Transaction {
   amount: number;
   comment: string;
   due_date?: string | null;
+  items?: LineItem[] | null;
+  discount_amount?: number;
+  discount_percent?: number | null;
+  cost_total?: number | null;
   created_by_role: UserRole;
   created_at: string;
   /** True when waiting in offline queue to sync to Supabase */
@@ -122,15 +262,38 @@ export interface UpdateCustomerInput {
   is_share_enabled?: boolean;
 }
 
-export type VoiceIntent = 'debt' | 'payment' | 'cash_income' | 'cash_expense' | 'unknown';
+export type VoiceIntent =
+  | 'sale'
+  | 'debt'
+  | 'payment'
+  | 'cash_income'
+  | 'cash_expense'
+  | 'restock'
+  | 'shopping_list'
+  | 'product_return'
+  | 'unknown';
+
+export interface ParsedVoiceItem {
+  product_id?: string | null;
+  name: string;
+  qty: number;
+  unit?: ProductUnit;
+  unit_price?: number | null;
+  condition?: ReturnCondition;
+}
 
 export interface ParsedVoiceResult {
   transcript: string;
   intent: VoiceIntent;
   matched_customer_id: string | null;
   customer_name: string | null;
+  supplier_name?: string | null;
   amount: number | null;
+  discount_percent?: number | null;
+  discount_amount?: number | null;
   payment_method: PaymentMethod;
+  items?: ParsedVoiceItem[];
+  return_condition?: ReturnCondition;
   comment: string;
   usedFallback?: boolean;
 }
@@ -157,6 +320,8 @@ export interface PublicCabinetTransaction {
   type: TransactionType;
   amount: number;
   comment: string;
+  items?: LineItem[] | null;
+  discount_amount?: number;
   created_at: string;
 }
 
@@ -174,6 +339,10 @@ export interface CreateTransactionInput {
   created_by_role?: UserRole;
   due_date?: string | null;
   created_at?: string;
+  items?: LineItem[] | null;
+  discount_amount?: number;
+  discount_percent?: number | null;
+  cost_total?: number | null;
 }
 
 export interface UpdateTransactionInput {
@@ -181,36 +350,55 @@ export interface UpdateTransactionInput {
   comment?: string;
   due_date?: string | null;
   created_at?: string;
+  items?: LineItem[] | null;
+  discount_amount?: number;
+  discount_percent?: number | null;
+  cost_total?: number | null;
 }
 
 export interface CashEntry {
   id: string;
   shop_id: string;
+  customer_id?: string | null;
   type: CashEntryType;
   payment_method: PaymentMethod;
   category: CashCategory;
   amount: number;
   comment: string;
+  items?: LineItem[] | null;
+  discount_amount?: number;
+  discount_percent?: number | null;
+  cost_total?: number | null;
   created_by_role: UserRole;
   created_at: string;
   pending_sync?: boolean;
 }
 
 export interface CreateCashEntryInput {
+  customer_id?: string | null;
   type: CashEntryType;
   payment_method: PaymentMethod;
   category: CashCategory;
   amount: number;
   comment?: string;
+  items?: LineItem[] | null;
+  discount_amount?: number;
+  discount_percent?: number | null;
+  cost_total?: number | null;
   created_by_role?: UserRole;
   created_at?: string;
 }
 
 export interface UpdateCashEntryInput {
+  customer_id?: string | null;
   amount?: number;
   payment_method?: PaymentMethod;
   category?: CashCategory;
   comment?: string;
+  items?: LineItem[] | null;
+  discount_amount?: number;
+  discount_percent?: number | null;
+  cost_total?: number | null;
   created_at?: string;
 }
 
@@ -234,6 +422,7 @@ export interface SupplierTransaction {
   amount: number;
   comment: string;
   due_date?: string | null;
+  items?: LineItem[] | null;
   created_by_role: UserRole;
   created_at: string;
 }
@@ -261,6 +450,7 @@ export interface CreateSupplierTransactionInput {
   created_by_role?: UserRole;
   due_date?: string | null;
   created_at?: string;
+  items?: LineItem[] | null;
 }
 
 export interface UpdateSupplierTransactionInput {
@@ -268,6 +458,7 @@ export interface UpdateSupplierTransactionInput {
   comment?: string;
   due_date?: string | null;
   created_at?: string;
+  items?: LineItem[] | null;
 }
 
 export interface ShoppingItem {

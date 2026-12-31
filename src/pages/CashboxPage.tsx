@@ -8,6 +8,7 @@ import {
   Loader2,
   Mic,
   QrCode,
+  RotateCcw,
   Search,
   TrendingUp,
   Wallet,
@@ -50,6 +51,10 @@ interface CashboxPageProps {
   onOpenQuickQr?: () => void;
   onOpenSettings: () => void;
   onRequestUnlockOwner?: (reason?: string) => void;
+  embedded?: boolean;
+  returnsCount?: number;
+  onOpenReturns?: () => void;
+  onReturnSale?: (entry: CashEntry) => void;
 }
 
 export function CashboxPage({
@@ -68,6 +73,10 @@ export function CashboxPage({
   onOpenQuickQr,
   onOpenSettings,
   onRequestUnlockOwner,
+  embedded = false,
+  returnsCount = 0,
+  onOpenReturns,
+  onReturnSale,
 }: CashboxPageProps) {
   const t = translations[language];
   const { hideSummaryAmounts, hideCashAmounts, canModifyRecord } = useSecurity();
@@ -252,15 +261,23 @@ export function CashboxPage({
   );
 
   return (
-    <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-40 safe-top">
-      <ShopHeader
-        shop={shop}
-        language={language}
-        subtitle={t.cashTitle}
-        onOpenQuickQr={onOpenQuickQr}
-        onOpenSettings={onOpenSettings}
-        onRequestUnlockOwner={onRequestUnlockOwner}
-      />
+    <div
+      className={
+        embedded
+          ? 'flex flex-col pb-28'
+          : 'screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-40 safe-top'
+      }
+    >
+      {!embedded && (
+        <ShopHeader
+          shop={shop}
+          language={language}
+          subtitle={t.cashTitle}
+          onOpenQuickQr={onOpenQuickQr}
+          onOpenSettings={onOpenSettings}
+          onRequestUnlockOwner={onRequestUnlockOwner}
+        />
+      )}
 
       {/* Period Toggle */}
       <div
@@ -333,11 +350,26 @@ export function CashboxPage({
               <p className="text-[11px] text-[var(--text-muted)]">{t.swipeLeftHint}</p>
             )}
           </div>
-          <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
-            {cashFeedMeta.hasMore
-              ? t.showingItemsCount(cashFeed.length, totalCount)
-              : t.historyCount(totalCount)}
-          </span>
+          <div className="flex items-center gap-2">
+            {onOpenReturns && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHapticImpact('light');
+                  onOpenReturns();
+                }}
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-400 active:scale-95"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>{t.inventoryReturnsBtn(returnsCount)}</span>
+              </button>
+            )}
+            <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
+              {cashFeedMeta.hasMore
+                ? t.showingItemsCount(cashFeed.length, totalCount)
+                : t.historyCount(totalCount)}
+            </span>
+          </div>
         </div>
 
         {showFeedSearch && (
@@ -455,14 +487,52 @@ export function CashboxPage({
                                   </span>
                                 )}
                               </div>
+                              {entry.items && entry.items.length > 0 && (
+                                <div className="mt-1 flex flex-wrap items-center gap-1">
+                                  {entry.items.slice(0, 3).map((item, idx) => (
+                                    <span
+                                      key={`${item.product_id || item.name}-${idx}`}
+                                      className="rounded-md bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]"
+                                    >
+                                      {item.name} × {item.qty}
+                                    </span>
+                                  ))}
+                                  {entry.items.length > 3 && (
+                                    <span className="text-[10px] font-medium text-[var(--text-muted)]">
+                                      +{entry.items.length - 3}
+                                    </span>
+                                  )}
+                                  {entry.discount_amount && entry.discount_amount > 0 && (
+                                    <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                                      −{formatSomoni(entry.discount_amount, language)}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                               {entry.comment && (
                                 <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                                   {entry.comment}
                                 </p>
                               )}
-                              <p className="mt-0.5 text-[11px] text-[var(--text-muted)]/80">
-                                {formatDateTime(entry.created_at, language)}
-                              </p>
+                              <div className="mt-1 flex items-center gap-2">
+                                <p className="text-[11px] text-[var(--text-muted)]/80">
+                                  {formatDateTime(entry.created_at, language)}
+                                </p>
+                                {isIncome && onReturnSale && entry.items && entry.items.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      triggerHapticImpact('light');
+                                      onReturnSale(entry);
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400 active:scale-95"
+                                  >
+                                    <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                                    <span>{t.returnItemBtn}</span>
+                                  </button>
+                                )}
+                              </div>
                             </div>
 
                             <div
@@ -510,7 +580,7 @@ export function CashboxPage({
       </main>
 
       {/* Floating Voice Input Button positioned clear of BottomNav (auto-hides on scroll down) */}
-      {onOpenVoiceInput && (
+      {!embedded && onOpenVoiceInput && (
         <div
           className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
           style={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' }}

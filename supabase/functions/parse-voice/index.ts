@@ -1,4 +1,4 @@
-// Supabase Edge Function: parse-voice
+// Supabase Edge Function: parse-voice (v8.0 Store OS)
 // Proxies shopkeeper voice notes (Tajik, Russian, mixed speech) to Gemini API
 // without ever exposing GEMINI_API_KEY to the frontend.
 
@@ -12,15 +12,42 @@ interface CustomerHint {
   name: string;
 }
 
+interface ProductHint {
+  id: string;
+  name: string;
+  sell_price?: number;
+  unit?: 'pcs' | 'kg' | 'l' | 'pack';
+}
+
 interface ParseVoiceRequest {
   audioBase64?: string;
   mimeType?: string;
   customers?: CustomerHint[];
+  products?: ProductHint[];
   language?: 'tg' | 'ru';
 }
 
-type VoiceIntent = 'debt' | 'payment' | 'cash_income' | 'cash_expense' | 'unknown';
+type VoiceIntent =
+  | 'sale'
+  | 'debt'
+  | 'payment'
+  | 'cash_income'
+  | 'cash_expense'
+  | 'restock'
+  | 'shopping_list'
+  | 'product_return'
+  | 'unknown';
 type VoicePaymentMethod = 'cash' | 'qr_card';
+type ReturnCondition = 'restock' | 'defect';
+
+interface ParsedVoiceItem {
+  product_id: string | null;
+  name: string;
+  qty: number;
+  unit?: 'pcs' | 'kg' | 'l' | 'pack';
+  unit_price?: number | null;
+  condition?: ReturnCondition;
+}
 
 interface ParsedVoiceResult {
   transcript: string;
@@ -28,7 +55,11 @@ interface ParsedVoiceResult {
   matched_customer_id: string | null;
   customer_name: string | null;
   amount: number | null;
+  discount_percent: number | null;
+  discount_amount: number | null;
   payment_method: VoicePaymentMethod;
+  items: ParsedVoiceItem[];
+  return_condition: ReturnCondition;
   comment: string;
 }
 
@@ -38,7 +69,7 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const MAX_AUDIO_BASE64_LENGTH = 6 * 1024 * 1024; // ~4.5 MB raw audio ceiling
+const MAX_AUDIO_BASE64_LENGTH = 6 * 1024 * 1024;
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -50,7 +81,11 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function buildSystemInstruction(customers: CustomerHint[], language: 'tg' | 'ru'): string {
+function buildSystemInstruction(
+  customers: CustomerHint[],
+  products: ProductHint[],
+  language: 'tg' | 'ru',
+): string {
   const customerListText =
     customers.length > 0
       ? customers
@@ -59,36 +94,58 @@ function buildSystemInstruction(customers: CustomerHint[], language: 'tg' | 'ru'
           .join('\n')
       : '(empty list)';
 
-  return `You are a voice ledger assistant for "Daftarcha", a neighborhood shop bookkeeping app in Tajikistan.
+  const productListText =
+    products.length > 0
+      ? products
+          .slice(0, 250)
+          .map(
+            (p) =>
+              `- id: "${p.id}", name: "${p.name.replace(/"/g, '\\"')}", price: ${p.sell_price ?? 0}, unit: "${p.unit ?? 'pcs'}"`,
+          )
+          .join('\n')
+      : '(empty list)';
+
+  return `You are a voice Store OS assistant for "Daftarcha", a neighborhood shop bookkeeping & inventory app in Tajikistan.
 The shopkeeper speaks Tajik (Тоҷикӣ), Russian (Русский), or mixed Tajik-Russian colloquial speech.
 Default UI language: "${language}".
 
 Known customers in this shop:
 ${customerListText}
 
+Known warehouse products in this shop:
+${productListText}
+
 Classify the voice recording into ONE intent:
-- "debt": customer took goods on credit / debt (e.g. "Алишер 45 сомонӣ қарз гирифт, нону равған", "Фарход взял в долг 30 сомони на хлеб", "Ба Мадина 60 с нависед")
-- "payment": customer returned / paid back part or all of their debt (e.g. "Фарход вернул 100 сомони", "Алишер 50 сомонӣ қарзашро баргардонд", "Рустам 200 с дод")
-- "cash_income": cashbox daily sales / income (e.g. "Касса приход 350 сомони наличными", "Даромад 500 сомонӣ бо QR", "Выручка 1200 сомони")
-- "cash_expense": shop cashbox expense (e.g. "Расход 80 сомони за свет картой", "Хароҷот 150 сомонӣ барои барқ", "Аренда 1000 сомони наличными")
-- "unknown": audio is unclear, silent, or unrelated to shop bookkeeping
+- "sale": immediate paid sale (optionally to a named customer, NOT debt), e.g. "Продал Фарходу 20 тетрадей за 100 сомони", "Ба Фарҳод 20 дафтар ба 100 сомонӣ фурӯхтам", "Продал 2 масла со скидкой 10%"
+- "debt": customer took goods on credit / debt, e.g. "Алишер 45 сомонӣ қарз гирифт, нону равған", "Фарход взял в долг 30 сомони"
+- "payment": customer paid back part or all of their debt, e.g. "Фарход вернул 100 сомони", "Алишер 50 сомонӣ қарзашро баргардонд"
+- "cash_income": general cashbox income without specific products, e.g. "Касса приход 350 сомони наличными"
+- "cash_expense": shop cashbox expense, e.g. "Расход 80 сомони за свет картой", "Хароҷот 150 сомонӣ барои барқ"
+- "restock": warehouse stock arrival, e.g. "Пришло 50 тетрадей по 4 сомони", "Ба анбор 20 шиша равған омад"
+- "shopping_list": reminder to buy at bazaar, e.g. "Запиши на базар сахар и муку", "Ба рӯйхати бозор шакар навис"
+- "product_return": customer returned product(s), e.g. "Фарход вернул 2 тетради, брак", "Бозгашти 2 дафтар ба анбор"
+- "unknown": unclear, silent, or unrelated
 
 Rules:
-1. Match spoken customer names against the Known customers list, tolerating Tajik/Russian declensions, short names, and phonetic variants (e.g. "Фарход" / "Фарҳод", "Алишерда", "Мадинаро").
-2. If matched, set "matched_customer_id" to the EXACT id from the list and "customer_name" to that customer's name. If no match exists but a customer name was spoken, set "matched_customer_id": null and "customer_name" to the clean spoken name (capitalized). For cash_income / cash_expense, set both to null.
-3. Extract numeric "amount" in Tajikistani Somoni (positive number, decimals allowed, or null if not spoken).
-4. Set "payment_method" to "qr_card" if QR, Alif, DC, Dushanbe City, Eskhata, card, корт, карта, перевод, интиқол is mentioned; otherwise "cash".
-5. Extract a short clean "comment" (items bought or expense reason, e.g. "нону равған", "за свет"). If none, use "".
-6. Put the verbatim transcription in "transcript".
+1. Match spoken customer names against Known customers (tolerating Tajik/Russian declensions). If matched, set matched_customer_id + customer_name.
+2. Match spoken product names against Known warehouse products. Populate "items" array with { product_id, name, qty, unit, unit_price }.
+3. Extract numeric "amount" in Tajikistani Somoni (positive number or null). Also extract "discount_percent" (0..100 or null) and "discount_amount" (or null) if a discount is spoken.
+4. Set "payment_method" to "qr_card" if QR, Alif, DC, Eskhata, card, корт, карта, перевод, интиқол is mentioned; otherwise "cash".
+5. For "product_return", set "return_condition" to "defect" if брак/испорчен/вайрон/бекор is mentioned, else "restock".
+6. Extract a short clean "comment" and verbatim "transcript".
 
 Return ONLY a valid JSON object matching this exact schema:
 {
   "transcript": "string",
-  "intent": "debt" | "payment" | "cash_income" | "cash_expense" | "unknown",
+  "intent": "sale" | "debt" | "payment" | "cash_income" | "cash_expense" | "restock" | "shopping_list" | "product_return" | "unknown",
   "matched_customer_id": "string | null",
   "customer_name": "string | null",
   "amount": number | null,
+  "discount_percent": number | null,
+  "discount_amount": number | null,
   "payment_method": "cash" | "qr_card",
+  "items": [{ "product_id": "string | null", "name": "string", "qty": number, "unit": "pcs" | "kg" | "l" | "pack", "unit_price": number | null }],
+  "return_condition": "restock" | "defect",
   "comment": "string"
 }`;
 }
@@ -96,12 +153,17 @@ Return ONLY a valid JSON object matching this exact schema:
 function sanitizeParsedResult(
   raw: Record<string, unknown>,
   validCustomerIds: Set<string>,
+  validProductIds: Set<string>,
 ): ParsedVoiceResult {
   const validIntents: VoiceIntent[] = [
+    'sale',
     'debt',
     'payment',
     'cash_income',
     'cash_expense',
+    'restock',
+    'shopping_list',
+    'product_return',
     'unknown',
   ];
   const rawIntent = typeof raw.intent === 'string' ? (raw.intent as VoiceIntent) : 'unknown';
@@ -117,19 +179,38 @@ function sanitizeParsedResult(
       ? raw.customer_name.trim().slice(0, 80)
       : null;
 
-  const numericAmount =
-    typeof raw.amount === 'number'
-      ? raw.amount
-      : typeof raw.amount === 'string'
-        ? Number(raw.amount.replace(',', '.'))
-        : NaN;
-  const amount =
-    Number.isFinite(numericAmount) && numericAmount > 0
-      ? Math.round(numericAmount * 100) / 100
-      : null;
+  const parsePosNum = (v: unknown): number | null => {
+    const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.replace(',', '.')) : NaN;
+    return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+  };
+
+  const amount = parsePosNum(raw.amount);
+  const discountPercent = parsePosNum(raw.discount_percent);
+  const discountAmount = parsePosNum(raw.discount_amount);
 
   const paymentMethod: VoicePaymentMethod =
     raw.payment_method === 'qr_card' ? 'qr_card' : 'cash';
+  const returnCondition: ReturnCondition =
+    raw.return_condition === 'defect' ? 'defect' : 'restock';
+
+  const items: ParsedVoiceItem[] = Array.isArray(raw.items)
+    ? raw.items
+        .filter((it): it is Record<string, unknown> => Boolean(it) && typeof it === 'object')
+        .map((it) => {
+          const pid =
+            typeof it.product_id === 'string' && validProductIds.has(it.product_id)
+              ? it.product_id
+              : null;
+          const name = typeof it.name === 'string' ? it.name.trim().slice(0, 80) : '';
+          const qty = parsePosNum(it.qty) ?? 1;
+          const unit =
+            it.unit === 'kg' || it.unit === 'l' || it.unit === 'pack' ? it.unit : 'pcs';
+          const unitPrice = parsePosNum(it.unit_price);
+          return { product_id: pid, name, qty, unit, unit_price: unitPrice };
+        })
+        .filter((it) => it.name.length > 0)
+        .slice(0, 20)
+    : [];
 
   const transcript =
     typeof raw.transcript === 'string' ? raw.transcript.trim().slice(0, 500) : '';
@@ -141,7 +222,11 @@ function sanitizeParsedResult(
     matched_customer_id: rawCustomerId,
     customer_name: customerName,
     amount,
+    discount_percent: discountPercent,
+    discount_amount: discountAmount,
     payment_method: paymentMethod,
+    items,
+    return_condition: returnCondition,
     comment,
   };
 }
@@ -181,6 +266,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
         )
         .slice(0, 200)
     : [];
+  const products: ProductHint[] = Array.isArray(body.products)
+    ? body.products
+        .filter(
+          (p): p is ProductHint =>
+            Boolean(p) && typeof p.id === 'string' && typeof p.name === 'string',
+        )
+        .slice(0, 250)
+    : [];
 
   if (!audioBase64) {
     return jsonResponse({ error: 'audioBase64 is required' }, 400);
@@ -194,7 +287,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const geminiPayload = {
     systemInstruction: {
-      parts: [{ text: buildSystemInstruction(customers, language) }],
+      parts: [{ text: buildSystemInstruction(customers, products, language) }],
     },
     contents: [
       {
@@ -254,7 +347,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     const parsedRaw = JSON.parse(cleanedJson) as Record<string, unknown>;
     const validIds = new Set(customers.map((c) => c.id));
-    const result = sanitizeParsedResult(parsedRaw, validIds);
+    const validProductIds = new Set(products.map((p) => p.id));
+    const result = sanitizeParsedResult(parsedRaw, validIds, validProductIds);
 
     return jsonResponse(result, 200);
   } catch (err) {

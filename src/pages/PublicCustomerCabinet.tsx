@@ -446,6 +446,23 @@ export function PublicCustomerCabinet({ token, onExitToApp }: PublicCustomerCabi
                     <div className="text-sm font-semibold text-[var(--text)]">
                       {tx.comment || (isDebt ? t.txDefaultDebtComment : t.txDefaultPaymentComment)}
                     </div>
+                    {tx.items && tx.items.length > 0 && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        {tx.items.slice(0, 3).map((item, idx) => (
+                          <span
+                            key={`${item.product_id || item.name}-${idx}`}
+                            className="rounded-md bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]"
+                          >
+                            {item.name} × {item.qty}
+                          </span>
+                        ))}
+                        {tx.discount_amount && tx.discount_amount > 0 && (
+                          <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                            −{formatSomoni(tx.discount_amount, lang)}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="mt-0.5 text-xs text-[var(--text-muted)]">
                       {isDebt ? t.txDebtLabel : t.txPaymentLabel} ·{' '}
                       {formatDateTime(tx.created_at, lang)}
