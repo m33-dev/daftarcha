@@ -82,7 +82,6 @@ export function TransactionModal({
 
   const [amountRaw, setAmountRaw] = useState('');
   const [comment, setComment] = useState('');
-  const [lastAutoComment, setLastAutoComment] = useState('');
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [discountPercent, setDiscountPercent] = useState<number | null>(null);
@@ -105,7 +104,6 @@ export function TransactionModal({
     if (editingTransaction) {
       setAmountRaw(formatInitialAmount(editingTransaction.amount));
       setComment(editingTransaction.comment ?? '');
-      setLastAutoComment('');
       setLineItems(editingTransaction.items ?? []);
       setDiscountAmount(editingTransaction.discount_amount ?? 0);
       setDiscountPercent(editingTransaction.discount_percent ?? null);
@@ -117,7 +115,6 @@ export function TransactionModal({
     } else {
       setAmountRaw('');
       setComment('');
-      setLastAutoComment('');
       setLineItems([]);
       setDiscountAmount(0);
       setDiscountPercent(null);
@@ -141,10 +138,6 @@ export function TransactionModal({
     if (result.items.length > 0) {
       setAmountRaw(formatInitialAmount(result.total));
       if (amountError) setAmountError('');
-      if (!comment.trim() || comment.trim() === lastAutoComment) {
-        setComment(result.autoComment);
-        setLastAutoComment(result.autoComment);
-      }
     }
   };
 

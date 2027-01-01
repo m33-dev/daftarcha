@@ -1311,6 +1311,7 @@ export function useDaftarcha() {
       comment: string,
       dueDate?: string | null,
       createdAt?: string,
+      items?: LineItem[] | null,
     ): Promise<boolean> => {
       if (!shop) return false;
       setIsSaving(true);
@@ -1320,10 +1321,21 @@ export function useDaftarcha() {
           type,
           amount,
           comment,
+          items: items && items.length > 0 ? items : null,
           created_by_role: role,
           due_date: type === 'goods_received' ? dueDate : undefined,
           created_at: createdAt,
         });
+        if (type === 'goods_received' && items && items.length > 0) {
+          const deltas = items
+            .filter((it) => Boolean(it.product_id) && it.qty > 0)
+            .map((it) => ({ product_id: it.product_id as string, delta: it.qty }));
+          if (deltas.length > 0) {
+            await storage.adjustProductStocks(shop.id, deltas);
+            const refreshedProducts = await storage.getProducts(shop.id);
+            setProducts(refreshedProducts);
+          }
+        }
         if (role === 'seller') {
           markSellerCreatedRecord(transaction.id);
         }

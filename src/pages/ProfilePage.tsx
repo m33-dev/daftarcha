@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -21,6 +21,7 @@ import {
   Store,
   X,
 } from 'lucide-react';
+import { acquireModalScrollLock } from '../components/ModalSheet';
 import { DONATE_WALLETS, SUPPORT_TELEGRAM_URL } from '../constants/donate';
 import { APP_VERSION } from '../constants/version';
 import { useSecurity } from '../context/SecurityContext';
@@ -108,6 +109,12 @@ export function ProfilePage({
   const [faqOpen, setFaqOpen] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [donateOpen, setDonateOpen] = useState(false);
+
+  const anySheetOpen = editOpen || faqOpen || donateOpen;
+  useEffect(() => {
+    if (!anySheetOpen) return;
+    return acquireModalScrollLock();
+  }, [anySheetOpen]);
 
   const maxProducts = shop.max_products ?? 500;
   const usagePct = Math.min(100, Math.round((productsCount / Math.max(1, maxProducts)) * 100));

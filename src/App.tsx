@@ -36,6 +36,7 @@ import type {
   CustomerFilter,
   FinanceSubTab,
   GoodsSubTab,
+  LineItem,
   MainTab,
   Product,
   ScreenName,
@@ -89,7 +90,6 @@ const ProductReturnModal = lazyNamedWithRetry(
   () => import('./components/ProductReturnModal'),
   'ProductReturnModal',
 );
-const ReturnsSheet = lazyNamedWithRetry(() => import('./components/ReturnsSheet'), 'ReturnsSheet');
 
 function ScreenSkeletonShell({ variant }: { variant: 'list' | 'reports' }) {
   return (
@@ -307,7 +307,6 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
   }>({ open: false, editingProduct: null });
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [restockTarget, setRestockTarget] = useState<Product | null>(null);
-  const [returnsSheetOpen, setReturnsSheetOpen] = useState(false);
   const [returnModalState, setReturnModalState] = useState<{
     open: boolean;
     prefill: ProductReturnPrefill | null;
@@ -358,10 +357,6 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     }
     if (returnModalState.open) {
       setReturnModalState({ open: false, prefill: null });
-      return;
-    }
-    if (returnsSheetOpen) {
-      setReturnsSheetOpen(false);
       return;
     }
     if (restockTarget) {
@@ -420,7 +415,6 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     quickQrOpen,
     pinModalState.open,
     returnModalState.open,
-    returnsSheetOpen,
     restockTarget,
     productModalState.open,
     quickPickState.open,
@@ -441,7 +435,6 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
       quickQrOpen ||
       pinModalState.open ||
       returnModalState.open ||
-      returnsSheetOpen ||
       Boolean(restockTarget) ||
       productModalState.open ||
       quickPickState.open ||
@@ -464,7 +457,6 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
       handleRequestUnlockOwner(t.returnSellerLockedHint);
       return;
     }
-    setReturnsSheetOpen(false);
     setReturnModalState({ open: true, prefill });
   };
 
@@ -738,6 +730,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     comment: string,
     dueDate: string | null,
     createdAt: string,
+    items?: LineItem[] | null,
   ) => {
     if (!selectedSupplier) return;
     if (supplierTxModalState.editingTx) {
@@ -765,6 +758,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
       comment,
       dueDate,
       createdAt,
+      items,
     );
     if (ok) {
       setSupplierTxModalState((prev) => ({ ...prev, open: false, editingTx: null }));
@@ -943,7 +937,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                 cashFeed={cashFeed}
                 cashFeedMeta={cashFeedMeta}
                 isSaving={isSaving}
-                returnsCount={productReturns.length}
+                productReturns={productReturns}
                 onLoadCashFeed={loadCashFeed}
                 onLoadMoreCashFeed={loadMoreCashFeed}
                 onOpenAddCashEntry={(type) =>
@@ -964,7 +958,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                   }
                   return removeCashEntry(entryId);
                 }}
-                onOpenReturns={() => setReturnsSheetOpen(true)}
+                onCreateReturn={() => openReturnModalWithGuard(null)}
                 onReturnSale={(entry) =>
                   openReturnModalWithGuard({
                     sourceType: 'cash_sale',
@@ -1028,7 +1022,10 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                     if (ok) showToast(t.inventoryAddedToShoppingToast(prod.name));
                   });
                 }}
-                onOpenReturns={() => setReturnsSheetOpen(true)}
+                onOpenReturns={() => {
+                  setFinanceSubTab('returns');
+                  handleSelectTab('finance');
+                }}
                 shoppingList={shoppingList}
                 suppliers={suppliers}
                 allSupplierTransactions={allSupplierTransactions}
@@ -1046,6 +1043,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                   setEditingSupplier(null);
                   setSupplierModalOpen(true);
                 }}
+                onOpenQuickQr={() => setQuickQrOpen(true)}
                 onOpenProfile={handleOpenProfile}
                 onOpenSettings={handleOpenSettings}
                 onRequestUnlockOwner={handleRequestUnlockOwner}
@@ -1082,6 +1080,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                 productReturns={productReturns}
                 language={language}
                 onSelectCustomer={(id) => handleOpenCustomerDetail(id, 'reports')}
+                onOpenQuickQr={() => setQuickQrOpen(true)}
                 onOpenProfile={handleOpenProfile}
                 onOpenSettings={handleOpenSettings}
                 onRequestUnlockOwner={handleRequestUnlockOwner}
@@ -1370,6 +1369,8 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           supplierName={selectedSupplier.name}
           supplierBalance={selectedSupplier.balance}
           initialDueDate={selectedSupplier.due_date}
+          products={products}
+          inventoryEnabled={shop.inventory_enabled !== false}
           lang={language}
           isSaving={isSaving}
           onClose={() =>
@@ -1410,20 +1411,6 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                 await restockProduct(input);
               }}
               onClose={() => setRestockTarget(null)}
-            />
-          </Suspense>
-        </ChunkErrorBoundary>
-      )}
-
-      {returnsSheetOpen && (
-        <ChunkErrorBoundary language={language} resetKey="returns-sheet">
-          <Suspense fallback={null}>
-            <ReturnsSheet
-              language={language}
-              returns={productReturns}
-              customers={customers}
-              onCreateNew={() => openReturnModalWithGuard(null)}
-              onClose={() => setReturnsSheetOpen(false)}
             />
           </Suspense>
         </ChunkErrorBoundary>

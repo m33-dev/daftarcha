@@ -231,17 +231,23 @@ export function ProcurementPage({
 
   return (
     <div
-      className={`screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 safe-top ${
-        subTab === 'suppliers' ? 'pb-40' : 'pb-28'
-      }`}
+      className={
+        embedded
+          ? `flex flex-col ${subTab === 'suppliers' ? 'pb-40' : 'pb-28'}`
+          : `screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 safe-top ${
+              subTab === 'suppliers' ? 'pb-40' : 'pb-28'
+            }`
+      }
     >
-      <ShopHeader
-        shop={shop}
-        language={language}
-        subtitle={t.procurementTitle}
-        onOpenSettings={onOpenSettings}
-        onRequestUnlockOwner={onRequestUnlockOwner}
-      />
+      {!embedded && (
+        <ShopHeader
+          shop={shop}
+          language={language}
+          subtitle={t.procurementTitle}
+          onOpenSettings={onOpenSettings}
+          onRequestUnlockOwner={onRequestUnlockOwner}
+        />
+      )}
 
       {/* Swipeable 2-Card KPI Carousel */}
       <KpiCarousel
@@ -250,66 +256,68 @@ export function ProcurementPage({
         ariaLabel={t.procurementTitle}
       />
 
-      {/* 2 Sub-tabs: Shopping List / Suppliers */}
-      <div
-        role="tablist"
-        aria-label={t.procurementTitle}
-        className="mb-4 flex gap-1 rounded-2xl bg-[var(--surface-subtle)] p-1"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'shopping'}
-          onClick={() => {
-            if (subTab !== 'shopping') {
-              triggerHapticImpact('light');
-              onSubTabChange('shopping');
-            }
-          }}
-          className={`inline-flex min-h-11 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 text-xs font-bold transition-all active:scale-[0.98] sm:text-sm ${
-            subTab === 'shopping'
-              ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm ring-1 ring-[var(--border)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-          }`}
+      {/* 2 Sub-tabs: Shopping List / Suppliers (hidden when embedded in GoodsPage) */}
+      {!embedded && (
+        <div
+          role="tablist"
+          aria-label={t.procurementTitle}
+          className="mb-4 flex gap-1 rounded-2xl bg-[var(--surface-subtle)] p-1"
         >
-          <ClipboardList className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{t.procurementTabShopping}</span>
-          {shoppingStats.unbought > 0 && (
-            <span className="rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[11px] text-[var(--accent)] tabular-nums">
-              {shoppingStats.unbought}
-            </span>
-          )}
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'shopping'}
+            onClick={() => {
+              if (subTab !== 'shopping') {
+                triggerHapticImpact('light');
+                onSubTabChange('shopping');
+              }
+            }}
+            className={`inline-flex min-h-11 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 text-xs font-bold transition-all active:scale-[0.98] sm:text-sm ${
+              subTab === 'shopping'
+                ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm ring-1 ring-[var(--border)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            <ClipboardList className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t.procurementTabShopping}</span>
+            {shoppingStats.unbought > 0 && (
+              <span className="rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[11px] text-[var(--accent)] tabular-nums">
+                {shoppingStats.unbought}
+              </span>
+            )}
+          </button>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'suppliers'}
-          onClick={() => {
-            if (subTab !== 'suppliers') {
-              triggerHapticImpact('light');
-              onSubTabChange('suppliers');
-            }
-          }}
-          className={`inline-flex min-h-11 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 text-xs font-bold transition-all active:scale-[0.98] sm:text-sm ${
-            subTab === 'suppliers'
-              ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm ring-1 ring-[var(--border)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-          }`}
-        >
-          {isSeller ? (
-            <Lock className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-          ) : (
-            <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          )}
-          <span>{t.procurementTabSuppliers}</span>
-          {!isSeller && (
-            <span className="rounded-full bg-[var(--border)]/60 px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] tabular-nums">
-              {supplierStats.total}
-            </span>
-          )}
-        </button>
-      </div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'suppliers'}
+            onClick={() => {
+              if (subTab !== 'suppliers') {
+                triggerHapticImpact('light');
+                onSubTabChange('suppliers');
+              }
+            }}
+            className={`inline-flex min-h-11 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 text-xs font-bold transition-all active:scale-[0.98] sm:text-sm ${
+              subTab === 'suppliers'
+                ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm ring-1 ring-[var(--border)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            {isSeller ? (
+              <Lock className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            ) : (
+              <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>{t.procurementTabSuppliers}</span>
+            {!isSeller && (
+              <span className="rounded-full bg-[var(--border)]/60 px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] tabular-nums">
+                {supplierStats.total}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* Sub-tab A: Shopping List */}
       {subTab === 'shopping' && (

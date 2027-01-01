@@ -6,13 +6,9 @@ import {
   ArrowUpRight,
   CalendarClock,
   ChevronRight,
-  Eye,
-  EyeOff,
-  Lock,
   Mic,
   Moon,
   Package,
-  QrCode,
   Receipt,
   ShoppingBag,
   Sun,
@@ -23,13 +19,13 @@ import {
   Users,
 } from 'lucide-react';
 import { AnimatedAmount } from '../components/AnimatedAmount';
+import { AppHeader } from '../components/AppHeader';
 import { FloatingOrbs } from '../components/FloatingOrbs';
 import { KpiCarousel } from '../components/KpiCarousel';
 import { useSecurity } from '../context/SecurityContext';
 import { useTheme } from '../context/ThemeContext';
 import { useScrollDirection } from '../hooks/useScrollDirection';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
-import { IS_DEMO_MODE } from '../lib/supabase';
 import type {
   CashEntry,
   Customer,
@@ -49,7 +45,6 @@ import {
   toLocalDateString,
 } from '../utils/finance';
 import { haptics } from '../utils/haptics';
-import { hasShopPaymentInfo } from '../utils/paymentQr';
 import { getTimeGreeting } from '../utils/timeGreeting';
 
 interface HomePageProps {
@@ -98,13 +93,10 @@ export function HomePage({
   const t = translations[language];
   const { resolvedTheme } = useTheme();
   const {
-    privacyMode,
-    isPrivacyLocked,
     hideSummaryAmounts,
     hideCashAmounts,
     hideCustomerAmounts,
     isSeller,
-    togglePrivacyMode,
   } = useSecurity();
   const { isVisible: fabVisible } = useScrollDirection();
 
@@ -123,7 +115,6 @@ export function HomePage({
 
   const inventoryEnabled = shop.inventory_enabled !== false;
   const maxProducts = shop.max_products ?? 500;
-  const canShowQuickQr = hasShopPaymentInfo(shop);
 
   const todayCashEntries = useMemo(
     () => filterCashEntriesByPeriod(cashEntries, 'today'),
@@ -469,114 +460,30 @@ export function HomePage({
 
   return (
     <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-36 safe-top">
-      {/* Time-of-Day Greeting Header (static CSS radial-gradient, 0% runtime cost) */}
-      <header
-        className="mb-3.5 rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 shadow-sm"
-        style={{
-          backgroundImage:
-            resolvedTheme === 'dark' ? greeting.darkGradient : greeting.lightGradient,
-        }}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              haptics.light();
-              onOpenProfile();
-            }}
-            aria-label={t.profileOpenAria}
-            className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition-all hover:opacity-90 active:scale-[0.99]"
-          >
-            <img
-              src="/icon.svg"
-              alt=""
-              width={40}
-              height={40}
-              className="h-10 w-10 shrink-0 rounded-2xl shadow-sm"
+      {/* Unified Floating iOS Card Header with Time-of-Day Gradient */}
+      <AppHeader
+        shop={shop}
+        language={language}
+        backgroundImage={
+          resolvedTheme === 'dark' ? greeting.darkGradient : greeting.lightGradient
+        }
+        greetingLine={
+          <>
+            <GreetingIcon
+              className={`h-4 w-4 shrink-0 ${greeting.iconColorClass}`}
               aria-hidden="true"
             />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <GreetingIcon
-                  className={`h-4 w-4 shrink-0 ${greeting.iconColorClass}`}
-                  aria-hidden="true"
-                />
-                <span className="truncate text-xs font-bold text-[var(--text-muted)]">
-                  {t.greetingByPeriod[greeting.period]}
-                  {shop.owner_name && !isSeller ? `, ${shop.owner_name.split(' ')[0]}` : ''}
-                </span>
-              </div>
-              <div className="mt-0.5 flex items-center gap-1.5">
-                <h1 className="truncate text-base font-extrabold tracking-tight text-[var(--text)]">
-                  {shop.name}
-                </h1>
-                <span
-                  className={`inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${
-                    IS_DEMO_MODE
-                      ? 'bg-[var(--warning-soft)] text-[var(--warning-ink)]'
-                      : 'bg-[var(--success-soft)] text-[var(--success-ink)]'
-                  }`}
-                >
-                  {IS_DEMO_MODE ? t.demoBadge : t.onlineBadge}
-                </span>
-              </div>
-              <p className="truncate text-[11px] font-medium text-[var(--text-muted)]">
-                {greetingSub}
-              </p>
-            </div>
-          </button>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            {canShowQuickQr && (
-              <button
-                type="button"
-                onClick={() => {
-                  haptics.light();
-                  onOpenQuickQr();
-                }}
-                aria-label={t.quickQrButtonAria}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--color-accent)]/35 bg-[var(--color-accent-soft)] text-[var(--color-accent)] transition-transform active:scale-95"
-              >
-                <QrCode className="h-4.5 w-4.5" aria-hidden="true" />
-              </button>
-            )}
-
-            {isPrivacyLocked ? (
-              <button
-                type="button"
-                onClick={() => {
-                  haptics.warning();
-                  onRequestUnlockOwner?.(t.ownerOnlyHint);
-                }}
-                aria-label={t.privacyLockedAria}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-amber-500/35 bg-amber-500/15 text-amber-700 transition-transform active:scale-95 dark:text-amber-300"
-              >
-                <Lock className="h-4.5 w-4.5" aria-hidden="true" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  haptics.selection();
-                  togglePrivacyMode();
-                }}
-                aria-label={privacyMode ? t.privacyShowAria : t.privacyHideAria}
-                className={`inline-flex h-10 w-10 items-center justify-center rounded-2xl border transition-transform active:scale-95 ${
-                  privacyMode
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
-                    : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)]'
-                }`}
-              >
-                {privacyMode ? (
-                  <EyeOff className="h-4.5 w-4.5" aria-hidden="true" />
-                ) : (
-                  <Eye className="h-4.5 w-4.5" aria-hidden="true" />
-                )}
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
+            <span className="truncate text-xs font-bold text-[var(--text-muted)]">
+              {t.greetingByPeriod[greeting.period]}
+              {shop.owner_name && !isSeller ? `, ${shop.owner_name.split(' ')[0]}` : ''}
+            </span>
+          </>
+        }
+        subtitleLine={greetingSub}
+        onOpenProfile={onOpenProfile}
+        onOpenQuickQr={onOpenQuickQr}
+        onRequestUnlockOwner={onRequestUnlockOwner}
+      />
 
       {/* Wallet Deck KPI Carousel (4 cards) */}
       <KpiCarousel slides={kpiSlides} language={language} ariaLabel={t.navHome} />

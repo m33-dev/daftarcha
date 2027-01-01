@@ -11,6 +11,36 @@ interface ModalSheetProps {
   children: ReactNode;
 }
 
+/**
+ * Reference-counted global background scroll lock so nested/multiple modals
+ * never unlock scroll prematurely and the page behind a modal never scrolls.
+ */
+let openModalsCount = 0;
+let savedHtmlOverflow = '';
+let savedBodyOverflow = '';
+
+export function acquireModalScrollLock(): () => void {
+  if (typeof document === 'undefined') return () => {};
+  if (openModalsCount === 0) {
+    savedHtmlOverflow = document.documentElement.style.overflow;
+    savedBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+  }
+  openModalsCount += 1;
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    openModalsCount = Math.max(0, openModalsCount - 1);
+    if (openModalsCount === 0) {
+      document.documentElement.style.overflow = savedHtmlOverflow;
+      document.body.style.overflow = savedBodyOverflow;
+    }
+  };
+}
+
 export function ModalSheet({
   open,
   onClose,
@@ -27,6 +57,12 @@ export function ModalSheet({
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  // Global background scroll lock while modal is open
+  useEffect(() => {
+    if (!open) return;
+    return acquireModalScrollLock();
+  }, [open]);
 
   useEffect(() => {
     const dialog = dialogRef.current;

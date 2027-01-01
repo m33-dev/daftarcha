@@ -348,6 +348,7 @@ dialog.modal-sheet.modal-centered[open] {
 dialog.modal-sheet::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
+  touch-action: none;
   background-color: rgb(6 10 14 / 0.58);
   backdrop-filter: blur(4px);
   animation: backdrop-fade 200ms ease-out;

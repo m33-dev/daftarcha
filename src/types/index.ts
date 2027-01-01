@@ -19,7 +19,7 @@ export type CustomerSort = 'debt_desc' | 'updated_desc' | 'name_asc';
 /** v8.0 Store OS 4-tab navigation */
 export type MainTab = 'home' | 'finance' | 'goods' | 'reports';
 
-export type FinanceSubTab = 'cashbox' | 'debts';
+export type FinanceSubTab = 'cashbox' | 'debts' | 'returns';
 
 export type GoodsSubTab = 'inventory' | 'shopping' | 'suppliers';
 

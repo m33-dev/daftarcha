@@ -14,9 +14,9 @@ import {
   Users,
 } from 'lucide-react';
 import { AnimatedAmount } from '../components/AnimatedAmount';
+import { AppHeader } from '../components/AppHeader';
 import { FloatingOrbs } from '../components/FloatingOrbs';
 import { KpiCarousel } from '../components/KpiCarousel';
-import { ShopHeader } from '../components/ShopHeader';
 import { CashFlowChart } from '../components/charts/CashFlowChart';
 import { DebtFlowChart } from '../components/charts/DebtFlowChart';
 import { ExpenseDonutChart } from '../components/charts/ExpenseDonutChart';
@@ -55,6 +55,7 @@ interface ReportsPageProps {
   language: Language;
   onSelectCustomer: (customerId: string) => void;
   onOpenProfile?: () => void;
+  onOpenQuickQr?: () => void;
   onOpenSettings: () => void;
   onRequestUnlockOwner?: (reason?: string) => void;
   onNotify: (message: string) => void;
@@ -75,6 +76,7 @@ export function ReportsPage({
   language,
   onSelectCustomer,
   onOpenProfile,
+  onOpenQuickQr,
   onOpenSettings,
   onRequestUnlockOwner,
   onNotify,
@@ -264,12 +266,12 @@ export function ReportsPage({
   if (isSeller) {
     return (
       <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-28 safe-top">
-        <ShopHeader
+        <AppHeader
           shop={shop}
           language={language}
-          subtitle={t.reportsTitle}
-          showPrivacyToggle={false}
-          onOpenSettings={onOpenSettings}
+          title={t.navReportsV8}
+          onOpenProfile={onOpenProfile ?? onOpenSettings}
+          onOpenQuickQr={onOpenQuickQr}
           onRequestUnlockOwner={onRequestUnlockOwner}
         />
 
@@ -309,12 +311,12 @@ export function ReportsPage({
 
   return (
     <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-28 safe-top">
-      <ShopHeader
+      <AppHeader
         shop={shop}
         language={language}
-        subtitle={t.reportsTitle}
-        onOpenProfile={onOpenProfile}
-        onOpenSettings={onOpenSettings}
+        title={t.navReportsV8}
+        onOpenProfile={onOpenProfile ?? onOpenSettings}
+        onOpenQuickQr={onOpenQuickQr}
         onRequestUnlockOwner={onRequestUnlockOwner}
       />
 

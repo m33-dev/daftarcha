@@ -95,7 +95,6 @@ export function CashEntryModal({
   const [discountPercent, setDiscountPercent] = useState<number | null>(null);
   const [costTotal, setCostTotal] = useState<number | null>(null);
   const [comment, setComment] = useState('');
-  const [lastAutoComment, setLastAutoComment] = useState('');
   const [txDate, setTxDate] = useState<string>(todayStr);
   const [amountError, setAmountError] = useState('');
 
@@ -111,7 +110,6 @@ export function CashEntryModal({
       setDiscountPercent(editingEntry.discount_percent ?? null);
       setCostTotal(editingEntry.cost_total ?? null);
       setComment(editingEntry.comment ?? '');
-      setLastAutoComment('');
       setTxDate(isoToLocalDateString(editingEntry.created_at) || todayStr);
     } else {
       setAmountRaw('');
@@ -123,7 +121,6 @@ export function CashEntryModal({
       setDiscountPercent(null);
       setCostTotal(null);
       setComment('');
-      setLastAutoComment('');
       setTxDate(todayStr);
     }
     setAmountError('');
@@ -139,10 +136,6 @@ export function CashEntryModal({
     if (result.items.length > 0) {
       setAmountRaw(formatInitialAmount(result.total));
       if (amountError) setAmountError('');
-      if (!comment.trim() || comment.trim() === lastAutoComment) {
-        setComment(result.autoComment);
-        setLastAutoComment(result.autoComment);
-      }
     }
   };
 

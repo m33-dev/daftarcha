@@ -54,8 +54,6 @@ interface CashboxPageProps {
   onOpenSettings: () => void;
   onRequestUnlockOwner?: (reason?: string) => void;
   embedded?: boolean;
-  returnsCount?: number;
-  onOpenReturns?: () => void;
   onReturnSale?: (entry: CashEntry) => void;
 }
 
@@ -77,12 +75,11 @@ export function CashboxPage({
   onOpenSettings,
   onRequestUnlockOwner,
   embedded = false,
-  returnsCount = 0,
-  onOpenReturns,
   onReturnSale,
 }: CashboxPageProps) {
   const t = translations[language];
-  const { hideSummaryAmounts, hideCashAmounts, canModifyRecord } = useSecurity();
+  const { isSeller, hideSummaryAmounts, hideCashAmounts, canModifyRecord } = useSecurity();
+  const canCreateReturn = !isSeller || Boolean(shop.seller_allow_returns);
   const { isVisible: fabVisible } = useScrollDirection();
   const searchInputId = useId();
   const [period, setPeriod] = useState<CashPeriod>('today');
@@ -385,30 +382,13 @@ export function CashboxPage({
         <div className="flex items-center justify-between px-1">
           <div>
             <h2 className="text-sm font-bold text-[var(--text)]">{t.cashEntriesTitle}</h2>
-            {cashFeed.length > 0 && (
-              <p className="text-[11px] text-[var(--text-muted)]">{t.swipeLeftHint}</p>
-            )}
+            <p className="min-h-[16px] text-[11px] text-[var(--text-muted)]">{t.swipeCashHint}</p>
           </div>
-          <div className="flex items-center gap-2">
-            {onOpenReturns && (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHapticImpact('light');
-                  onOpenReturns();
-                }}
-                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-400 active:scale-95"
-              >
-                <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                <span>{t.inventoryReturnsBtn(returnsCount)}</span>
-              </button>
-            )}
-            <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
-              {cashFeedMeta.hasMore
-                ? t.showingItemsCount(cashFeed.length, totalCount)
-                : t.historyCount(totalCount)}
-            </span>
-          </div>
+          <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
+            {cashFeedMeta.hasMore
+              ? t.showingItemsCount(cashFeed.length, totalCount)
+              : t.historyCount(totalCount)}
+          </span>
         </div>
 
         {showFeedSearch && (
@@ -485,6 +465,17 @@ export function CashboxPage({
                     return (
                       <li key={entry.id} className="overflow-hidden rounded-2xl">
                         <SwipeableRow
+                          extraAction={
+                            isIncome && onReturnSale
+                              ? {
+                                  label: t.swipeReturnShort,
+                                  icon: <RotateCcw className="h-4 w-4" aria-hidden="true" />,
+                                  colorClass: 'bg-amber-500 hover:bg-amber-600',
+                                  onClick: () => onReturnSale(entry),
+                                  canPerform: canCreateReturn,
+                                }
+                              : undefined
+                          }
                           canEdit={canModify}
                           canDelete={canModify}
                           editLabel={t.swipeEditShort}
@@ -571,25 +562,9 @@ export function CashboxPage({
                                   {entry.comment}
                                 </p>
                               )}
-                              <div className="mt-1 flex items-center gap-2">
-                                <p className="text-[11px] text-[var(--text-muted)]/80">
-                                  {formatDateTime(entry.created_at, language)}
-                                </p>
-                                {isIncome && onReturnSale && entry.items && entry.items.length > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      triggerHapticImpact('light');
-                                      onReturnSale(entry);
-                                    }}
-                                    className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400 active:scale-95"
-                                  >
-                                    <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
-                                    <span>{t.returnItemBtn}</span>
-                                  </button>
-                                )}
-                              </div>
+                              <p className="mt-1 text-[11px] text-[var(--text-muted)]/80">
+                                {formatDateTime(entry.created_at, language)}
+                              </p>
                             </div>
 
                             <div

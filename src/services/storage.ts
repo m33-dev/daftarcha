@@ -1087,7 +1087,7 @@ function seedV8StoreOsData(
       payment_method: 'cash',
       category: 'sales',
       amount: 100,
-      comment: 'Дафтар 48-варақа ×20',
+      comment: '',
       items: [
         {
           product_id: pNotebook.id,
@@ -1139,7 +1139,7 @@ function seedV8StoreOsData(
       payment_method: 'qr_card',
       category: 'sales',
       amount: 67,
-      comment: 'Равғани офтобпараст 1л ×2, Шакар ×2кг',
+      comment: '',
       items: [
         {
           product_id: pOil.id,
@@ -3558,6 +3558,7 @@ export async function addSupplierTransaction(
       type: input.type,
       amount,
       comment,
+      items: input.items && input.items.length > 0 ? input.items : null,
       due_date: txDueDate,
       created_by_role: createdByRole,
       created_at: createdAt,
@@ -3578,6 +3579,7 @@ export async function addSupplierTransaction(
       type: input.type,
       amount,
       comment: comment || null,
+      items: input.items && input.items.length > 0 ? input.items : null,
       due_date: txDueDate,
       created_by_role: createdByRole,
       created_at: createdAt,
@@ -4161,8 +4163,7 @@ export async function restockProduct(
     unit_price: unitPrice,
     buy_price: unitPrice,
   };
-  const autoComment =
-    input.comment?.trim() || `${existing.name} ×${qty} (${unitPrice} с.)`;
+  const cleanComment = input.comment?.trim() || '';
 
   let cashEntry: CashEntry | null = null;
   let supplierTransaction: SupplierTransaction | null = null;
@@ -4173,7 +4174,7 @@ export async function restockProduct(
       payment_method: input.payment_method ?? 'cash',
       category: 'wholesale',
       amount: totalCost,
-      comment: autoComment,
+      comment: cleanComment,
       items: [lineItem],
       created_by_role: role,
     });
@@ -4183,7 +4184,7 @@ export async function restockProduct(
       supplier_id: input.supplier_id,
       type: 'goods_received',
       amount: totalCost,
-      comment: autoComment,
+      comment: cleanComment,
       due_date: input.due_date ?? null,
       items: [lineItem],
       created_by_role: role,

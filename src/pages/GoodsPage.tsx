@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { ClipboardList, Lock, Package, Plus, Truck } from 'lucide-react';
-import { ShopHeader } from '../components/ShopHeader';
+import { AppHeader } from '../components/AppHeader';
 import { ListRowsSkeleton } from '../components/Skeletons';
 import { useSecurity } from '../context/SecurityContext';
 import { useScrollDirection } from '../hooks/useScrollDirection';
@@ -52,6 +52,7 @@ interface GoodsPageProps {
   onOpenAddSupplier: () => void;
   // Shared header props
   onOpenProfile: () => void;
+  onOpenQuickQr?: () => void;
   onOpenSettings: () => void;
   onRequestUnlockOwner?: (reason?: string) => void;
   onNotify: (message: string) => void;
@@ -81,6 +82,7 @@ export function GoodsPage({
   onSelectSupplier,
   onOpenAddSupplier,
   onOpenProfile,
+  onOpenQuickQr,
   onOpenSettings,
   onRequestUnlockOwner,
   onNotify,
@@ -114,12 +116,12 @@ export function GoodsPage({
 
   return (
     <div className="screen-enter mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col px-4 pb-32 safe-top">
-      <ShopHeader
+      <AppHeader
         shop={shop}
         language={language}
-        subtitle={t.navGoods}
+        title={t.navGoods}
         onOpenProfile={onOpenProfile}
-        onOpenSettings={onOpenSettings}
+        onOpenQuickQr={onOpenQuickQr}
         onRequestUnlockOwner={onRequestUnlockOwner}
       />
 

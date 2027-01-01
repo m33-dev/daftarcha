@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Lock, Package, X } from 'lucide-react';
+import { useId, useState, type FormEvent } from 'react';
+import { Check, Lock } from 'lucide-react';
 import { useSecurity } from '../context/SecurityContext';
 import { useTheme } from '../context/ThemeContext';
 import { formatSomoni, translations } from '../i18n/translations';
@@ -13,6 +13,8 @@ import type {
   UpdateProductInput,
 } from '../types';
 import { haptics } from '../utils/haptics';
+import { ModalSheet } from './ModalSheet';
+import { SupplierPicker } from './SupplierPicker';
 
 interface ProductModalProps {
   language: Language;
@@ -43,6 +45,7 @@ export function ProductModal({
   onClose,
 }: ProductModalProps) {
   const t = translations[language];
+  const formId = useId();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
   const { isSeller } = useSecurity();
@@ -117,45 +120,25 @@ export function ProductModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm sheet-backdrop"
-      onClick={onClose}
-    >
-      <div
-        className={`w-full max-w-md max-h-[90vh] flex flex-col rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl sheet-content ${
-          isDark ? 'bg-zinc-900 text-zinc-100' : 'bg-white text-zinc-900'
-        }`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div
-          className={`flex items-center justify-between px-5 py-4 border-b shrink-0 ${
-            isDark ? 'border-zinc-800' : 'border-zinc-100'
-          }`}
+    <ModalSheet
+      open
+      onClose={onClose}
+      title={isEditing ? t.productModalEditTitle : t.productModalAddTitle}
+      closeLabel={t.close}
+      footer={
+        <button
+          type="submit"
+          form={formId}
+          disabled={!canSubmit}
+          className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-base font-bold text-white shadow-sm transition-all active:scale-[0.98] disabled:opacity-40"
+          style={{ backgroundColor: 'var(--color-accent)' }}
         >
-          <div className="flex items-center gap-2.5">
-            <div
-              className="w-9 h-9 rounded-2xl flex items-center justify-center text-white"
-              style={{ backgroundColor: 'var(--color-accent)' }}
-            >
-              <Package className="w-5 h-5" />
-            </div>
-            <h2 className="text-base font-bold">
-              {isEditing ? t.productModalEditTitle : t.productModalAddTitle}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className={`p-2 rounded-full ${isDark ? 'bg-zinc-800 text-zinc-400' : 'bg-zinc-100 text-zinc-500'}`}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Form body */}
-        <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
-          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          <Check className="h-5 w-5" aria-hidden="true" />
+          {saving ? t.loading : t.save}
+        </button>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
             {/* Name */}
             <div>
               <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
@@ -348,47 +331,16 @@ export function ProductModal({
 
             {/* Optional supplier */}
             {suppliers.length > 0 && (
-              <div>
-                <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
-                  {t.productSupplierLabel}
-                </label>
-                <select
-                  value={supplierId}
-                  onChange={(e) => setSupplierId(e.target.value)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none ${
-                    isDark
-                      ? 'bg-zinc-950 border-zinc-800 text-zinc-100'
-                      : 'bg-zinc-50 border-zinc-200 text-zinc-900'
-                  }`}
-                >
-                  <option value="">{t.productSupplierNone}</option>
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <SupplierPicker
+                language={language}
+                suppliers={suppliers}
+                value={supplierId}
+                onChange={setSupplierId}
+                label={t.productSupplierLabel}
+                emptyLabel={t.productSupplierNone}
+              />
             )}
-          </div>
-
-          {/* Sticky footer */}
-          <div
-            className={`sticky bottom-0 px-5 py-3.5 border-t shrink-0 ${
-              isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-zinc-100'
-            }`}
-          >
-            <button
-              type="submit"
-              disabled={!canSubmit}
-              className="w-full py-3.5 rounded-2xl text-sm font-bold text-white shadow-lg disabled:opacity-40 active:scale-[0.98] transition-transform"
-              style={{ backgroundColor: 'var(--color-accent)' }}
-            >
-              {saving ? t.loading : t.save}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </ModalSheet>
   );
 }

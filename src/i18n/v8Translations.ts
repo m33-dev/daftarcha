@@ -191,6 +191,26 @@ export interface V8TranslationStrings {
   customerPickerEmptySearch: string;
   homeQuickDebtPickCustomer: string;
   cashSearchPlaceholder: string;
+
+  // v8.2 UX/UI Unification additions
+  navFinanceReturns: string;
+  swipeReturnShort: string;
+  swipeRestockShort: string;
+  swipeCashHint: string;
+  swipeInventoryHint: string;
+  restockQtyShortLabel: (unit: string) => string;
+  restockUnitPriceShortLabel: string;
+  supplierPickerNone: string;
+  supplierPickerSearchPlaceholder: string;
+  supplierPickerEmptySearch: string;
+  supplierAddProductsToggle: string;
+  returnsFilterAll: string;
+  returnsFilterRestock: string;
+  returnsFilterDefect: string;
+  returnsSearchPlaceholder: string;
+  returnsSummaryRestock: string;
+  returnsSummaryDefect: string;
+  returnsSummaryTotal: string;
 }
 
 export const v8Translations: Record<Language, V8TranslationStrings> = {
@@ -420,6 +440,25 @@ export const v8Translations: Record<Language, V8TranslationStrings> = {
     customerPickerEmptySearch: 'Мизоҷ ёфт нашуд',
     homeQuickDebtPickCustomer: 'Мизоҷро интихоб кунед',
     cashSearchPlaceholder: 'Ҷустуҷӯ аз рӯи мизоҷ, мол, маблағ...',
+
+    navFinanceReturns: 'Бозгашт',
+    swipeReturnShort: 'Бозгашт',
+    swipeRestockShort: 'Воридот',
+    swipeCashHint: 'Свайп ба чап — Бозгашт / Тағй. / Нест',
+    swipeInventoryHint: 'Свайп ба чап — Воридот / Тағй. / Нест',
+    restockQtyShortLabel: (unit) => `Миқдор (${unit})`,
+    restockUnitPriceShortLabel: 'Нархи харид (1 воҳ.)',
+    supplierPickerNone: 'Бе таъминкунанда',
+    supplierPickerSearchPlaceholder: 'Ҷустуҷӯи таъминкунанда...',
+    supplierPickerEmptySearch: 'Таъминкунанда ёфт нашуд',
+    supplierAddProductsToggle: 'Иловаи мол ба анбор',
+    returnsFilterAll: 'Ҳама',
+    returnsFilterRestock: 'Ба анбор',
+    returnsFilterDefect: 'Брак',
+    returnsSearchPlaceholder: 'Ҷустуҷӯ аз рӯи мол, мизоҷ, сабаб...',
+    returnsSummaryRestock: 'Ба анбор',
+    returnsSummaryDefect: 'Брак',
+    returnsSummaryTotal: 'Ҳамагӣ',
   },
   ru: {
     appSubtitleV8: 'Умная тетрадь магазина',
@@ -647,5 +686,24 @@ export const v8Translations: Record<Language, V8TranslationStrings> = {
     customerPickerEmptySearch: 'Клиенты не найдены',
     homeQuickDebtPickCustomer: 'Выберите клиента',
     cashSearchPlaceholder: 'Поиск по клиенту, товару, сумме...',
+
+    navFinanceReturns: 'Возвраты',
+    swipeReturnShort: 'Возврат',
+    swipeRestockShort: 'Приход',
+    swipeCashHint: 'Свайп влево — Возврат / Изм. / Удал.',
+    swipeInventoryHint: 'Свайп влево — Приход / Изм. / Удал.',
+    restockQtyShortLabel: (unit) => `Кол-во (${unit})`,
+    restockUnitPriceShortLabel: 'Цена закупа (1 ед.)',
+    supplierPickerNone: 'Без поставщика',
+    supplierPickerSearchPlaceholder: 'Поиск поставщика...',
+    supplierPickerEmptySearch: 'Поставщики не найдены',
+    supplierAddProductsToggle: 'Добавить товары на склад',
+    returnsFilterAll: 'Все',
+    returnsFilterRestock: 'На склад',
+    returnsFilterDefect: 'Брак',
+    returnsSearchPlaceholder: 'Поиск по товару, клиенту, причине...',
+    returnsSummaryRestock: 'На склад',
+    returnsSummaryDefect: 'Брак',
+    returnsSummaryTotal: 'Сумма',
   },
 };

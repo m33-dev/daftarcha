@@ -261,10 +261,10 @@ export function parseVoiceTextLocally(
     }
   }
 
-  // Build concise comment
+  // Build concise comment (keep empty when items are already structured)
   let comment = '';
   if (matchedItems.length > 0) {
-    comment = matchedItems.map((i) => `${i.name} × ${i.qty}`).join(', ');
+    comment = '';
   } else if (intent === 'shopping_list') {
     comment = transcript.replace(/(запиши|на базар|ба бозор|ба рӯйхати бозор|навис)/gi, '').trim();
   } else {

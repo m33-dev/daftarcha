@@ -207,7 +207,7 @@ export function VoiceInputModal({
           };
         }),
       );
-      setComment(parsed.comment);
+      setComment((parsed.items ?? []).length > 0 ? '' : parsed.comment);
       setFormError('');
 
       if (parsed.matched_customer_id) {

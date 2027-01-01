@@ -1,8 +1,28 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowDownLeft, Calendar, Check, Clock, PackagePlus, X } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Minus,
+  Package,
+  PackagePlus,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { formatAmountNumber, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
-import type { Language, SupplierTransaction, SupplierTransactionType } from '../types';
+import type {
+  Language,
+  LineItem,
+  Product,
+  SupplierTransaction,
+  SupplierTransactionType,
+} from '../types';
 import { evaluateAmountExpression } from '../utils/calcExpression';
 import {
   addDaysDateString,
@@ -23,6 +43,8 @@ interface SupplierTransactionModalProps {
   supplierBalance: number;
   initialDueDate?: string | null;
   editingTransaction?: SupplierTransaction | null;
+  products?: Product[];
+  inventoryEnabled?: boolean;
   lang: Language;
   isSaving: boolean;
   onClose: () => void;
@@ -31,6 +53,7 @@ interface SupplierTransactionModalProps {
     comment: string,
     dueDate: string | null,
     createdAt: string,
+    items?: LineItem[] | null,
   ) => Promise<void>;
 }
 
@@ -47,6 +70,8 @@ export function SupplierTransactionModal({
   supplierBalance,
   initialDueDate,
   editingTransaction,
+  products = [],
+  inventoryEnabled = true,
   lang,
   isSaving,
   onClose,
@@ -70,6 +95,9 @@ export function SupplierTransactionModal({
   const [dueDate, setDueDate] = useState('');
   const [txDate, setTxDate] = useState<string>(todayStr);
   const [amountError, setAmountError] = useState('');
+  const [lineItems, setLineItems] = useState<LineItem[]>([]);
+  const [pickerExpanded, setPickerExpanded] = useState(false);
+  const [productQuery, setProductQuery] = useState('');
 
   const quickDates = useMemo(
     () => [
@@ -81,6 +109,12 @@ export function SupplierTransactionModal({
     [t.dueDateFirstOfMonth, t.dueDateIn14Days, t.dueDateIn3Days, t.dueDateInWeek],
   );
 
+  const filteredProducts = useMemo(() => {
+    const q = productQuery.trim().toLowerCase();
+    const list = q ? products.filter((p) => p.name.toLowerCase().includes(q)) : products;
+    return list.slice(0, 12);
+  }, [products, productQuery]);
+
   useEffect(() => {
     if (!open) return;
     if (editingTransaction) {
@@ -90,16 +124,79 @@ export function SupplierTransactionModal({
         editingTransaction.type === 'goods_received' ? editingTransaction.due_date ?? '' : '',
       );
       setTxDate(isoToLocalDateString(editingTransaction.created_at) || todayStr);
+      setLineItems(editingTransaction.items ?? []);
+      setPickerExpanded(Boolean(editingTransaction.items && editingTransaction.items.length > 0));
     } else {
       setAmountRaw('');
       setComment('');
       setDueDate(type === 'goods_received' ? initialDueDate ?? '' : '');
       setTxDate(todayStr);
+      setLineItems([]);
+      setPickerExpanded(false);
     }
+    setProductQuery('');
     setAmountError('');
     const timer = window.setTimeout(() => amountInputRef.current?.focus(), 60);
     return () => window.clearTimeout(timer);
   }, [open, type, initialDueDate, editingTransaction, todayStr]);
+
+  const syncAmountFromItems = (nextItems: LineItem[]) => {
+    setLineItems(nextItems);
+    if (nextItems.length > 0) {
+      const total =
+        Math.round(nextItems.reduce((s, it) => s + it.qty * it.unit_price, 0) * 100) / 100;
+      setAmountRaw(formatInitialAmount(total));
+      if (amountError) setAmountError('');
+    }
+  };
+
+  const handleAddProduct = (product: Product) => {
+    triggerHapticImpact('light');
+    const unitBuy = product.buy_price ?? product.sell_price;
+    const existing = lineItems.find((i) => i.product_id === product.id);
+    const next = existing
+      ? lineItems.map((i) =>
+          i.product_id === product.id
+            ? { ...i, qty: Math.round((i.qty + 1) * 1000) / 1000 }
+            : i,
+        )
+      : [
+          ...lineItems,
+          {
+            product_id: product.id,
+            name: product.name,
+            unit: product.unit,
+            qty: 1,
+            base_price: unitBuy,
+            unit_price: unitBuy,
+            buy_price: unitBuy,
+          },
+        ];
+    syncAmountFromItems(next);
+  };
+
+  const handleItemQty = (idx: number, nextQty: number) => {
+    triggerHapticImpact('light');
+    if (nextQty <= 0) {
+      syncAmountFromItems(lineItems.filter((_, i) => i !== idx));
+      return;
+    }
+    syncAmountFromItems(
+      lineItems.map((it, i) =>
+        i === idx ? { ...it, qty: Math.round(nextQty * 1000) / 1000 } : it,
+      ),
+    );
+  };
+
+  const handleItemPrice = (idx: number, raw: string) => {
+    const parsed = Number.parseFloat(raw.replace(',', '.'));
+    const nextPrice = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    syncAmountFromItems(
+      lineItems.map((it, i) =>
+        i === idx ? { ...it, unit_price: nextPrice, buy_price: nextPrice } : it,
+      ),
+    );
+  };
 
   const handleChipClick = (chip: string) => {
     triggerHapticImpact('light');
@@ -142,7 +239,13 @@ export function SupplierTransactionModal({
       resolvedCreatedAt = buildIsoFromDateInput(txDate);
     }
 
-    await onSubmit(parsed, comment.trim(), isGoods ? dueDate || null : null, resolvedCreatedAt);
+    await onSubmit(
+      parsed,
+      comment.trim(),
+      isGoods ? dueDate || null : null,
+      resolvedCreatedAt,
+      isGoods && lineItems.length > 0 ? lineItems : null,
+    );
   };
 
   const isCustomDueDateSelected =
@@ -224,6 +327,157 @@ export function SupplierTransactionModal({
             ) : undefined
           }
         />
+
+        {/* Optional Warehouse Restock Picker when receiving goods from supplier */}
+        {isGoods && inventoryEnabled && products.length > 0 && (
+          <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)]/50">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticImpact('light');
+                setPickerExpanded((v) => !v);
+              }}
+              className="flex w-full items-center justify-between px-3.5 py-2.5 text-left active:opacity-80"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <Package className="h-4 w-4 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+                <span className="truncate text-sm font-semibold text-[var(--text)]">
+                  {t.supplierAddProductsToggle}
+                </span>
+                {lineItems.length > 0 && (
+                  <span className="rounded-full bg-[var(--color-accent)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-text)]">
+                    {lineItems.length}
+                  </span>
+                )}
+              </div>
+              {pickerExpanded ? (
+                <ChevronUp className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+              )}
+            </button>
+
+            {pickerExpanded && (
+              <div className="space-y-2.5 border-t border-[var(--border)] p-3">
+                <div className="relative flex items-center">
+                  <Search className="pointer-events-none absolute left-3 h-4 w-4 text-[var(--text-muted)]" />
+                  <input
+                    type="search"
+                    value={productQuery}
+                    onChange={(e) => setProductQuery(e.target.value)}
+                    placeholder={t.lineItemsSearchPlaceholder}
+                    className="min-h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-xs text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]/75"
+                  />
+                  {productQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setProductQuery('')}
+                      aria-label={t.searchClear}
+                      className="absolute right-1 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+                  {filteredProducts.map((p) => {
+                    const selected = lineItems.some((i) => i.product_id === p.id);
+                    const buyP = p.buy_price ?? p.sell_price;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleAddProduct(p)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold active:scale-[0.97] ${
+                          selected
+                            ? 'border-transparent bg-[var(--color-accent)] text-[var(--accent-text)]'
+                            : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)]'
+                        }`}
+                      >
+                        <span className="max-w-[125px] truncate">{p.name}</span>
+                        <span className={`tabular-nums ${selected ? 'opacity-85' : 'text-[var(--text-muted)]'}`}>
+                          {buyP} {t.currencyShort}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {lineItems.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    {lineItems.map((item, idx) => (
+                      <div
+                        key={`${item.product_id || item.name}-${idx}`}
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5"
+                      >
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-bold text-[var(--text)]">
+                            {item.name}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleItemQty(idx, 0)}
+                            aria-label={t.delete}
+                            className="p-1 text-[var(--text-muted)] hover:text-[var(--danger-ink)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleItemQty(idx, item.qty - 1)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--surface-subtle)]"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min="0.01"
+                              step="1"
+                              value={item.qty}
+                              onChange={(e) => {
+                                const v = Number.parseFloat(e.target.value);
+                                if (Number.isFinite(v) && v > 0) handleItemQty(idx, v);
+                              }}
+                              className="w-14 rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] py-1 text-center text-xs font-bold tabular-nums outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleItemQty(idx, item.qty + 1)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--surface-subtle)]"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] text-[var(--text-muted)]">
+                              {t.lineItemsPricePerUnit}:
+                            </span>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min="0"
+                              value={item.unit_price}
+                              onChange={(e) => handleItemPrice(idx, e.target.value)}
+                              className="w-16 rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] px-2 py-1 text-right text-xs font-bold tabular-nums outline-none"
+                            />
+                            <span className="text-[11px] text-[var(--text-muted)]">
+                              {t.currencyShort}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Operation Date (backdating support) */}
         <div className="flex flex-col gap-2">

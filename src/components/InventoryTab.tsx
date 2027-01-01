@@ -275,6 +275,7 @@ export function InventoryTab({
         </div>
       ) : (
         <div className="space-y-2">
+          <p className="px-1 text-[11px] text-[var(--text-muted)]">{t.swipeInventoryHint}</p>
           {visibleProducts.map((product) => {
             const isLow = product.stock <= product.min_stock;
             const unitLabel = t.productUnits[product.unit];
@@ -282,13 +283,20 @@ export function InventoryTab({
             return (
               <SwipeableRow
                 key={product.id}
+                extraAction={{
+                  label: t.swipeRestockShort,
+                  icon: <PackagePlus className="h-4 w-4" aria-hidden="true" />,
+                  colorClass: 'bg-emerald-600 hover:bg-emerald-700',
+                  onClick: () => onRestockProduct(product),
+                  canPerform: true,
+                }}
                 canEdit={isOwner}
                 canDelete={isOwner}
                 onEdit={() => onEditProduct(product)}
                 onDelete={() => onDeleteProduct(product)}
                 onLockedAction={() => onRequestUnlockOwner?.(t.ownerOnlyHint)}
-                editLabel={t.edit}
-                deleteLabel={t.delete}
+                editLabel={t.swipeEditShort}
+                deleteLabel={t.swipeDeleteShort}
               >
                 <div
                   className={`p-3.5 rounded-2xl border ${
@@ -338,9 +346,9 @@ export function InventoryTab({
                     </div>
                   </div>
 
-                  {/* Quick row actions */}
-                  <div className="flex items-center justify-end gap-2 mt-2.5 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
-                    {isLow && (
+                  {/* Low-stock quick action */}
+                  {isLow && (
+                    <div className="flex items-center justify-end gap-2 mt-2.5 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
                       <button
                         type="button"
                         onClick={() => {
@@ -356,23 +364,8 @@ export function InventoryTab({
                         <ShoppingBasket className="w-3.5 h-3.5" />
                         <span>{t.inventoryToShoppingBtn}</span>
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        haptics.light();
-                        onRestockProduct(product);
-                      }}
-                      className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold active:scale-[0.97] ${
-                        isDark
-                          ? 'bg-emerald-950/50 text-emerald-300'
-                          : 'bg-emerald-50 text-emerald-700'
-                      }`}
-                    >
-                      <PackagePlus className="w-3.5 h-3.5" />
-                      <span>{t.inventoryRestockBtn}</span>
-                    </button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               </SwipeableRow>
             );
