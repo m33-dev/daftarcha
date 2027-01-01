@@ -150,6 +150,7 @@ export function FinancePage({
         <CashboxPage
           embedded
           shop={shop}
+          customers={customers}
           cashEntries={cashEntries}
           cashFeed={cashFeed}
           cashFeedMeta={cashFeedMeta}

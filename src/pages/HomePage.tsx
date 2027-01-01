@@ -20,7 +20,6 @@ import {
   Sunset,
   TrendingUp,
   Truck,
-  User,
   Users,
 } from 'lucide-react';
 import { AnimatedAmount } from '../components/AnimatedAmount';
@@ -486,7 +485,7 @@ export function HomePage({
               onOpenProfile();
             }}
             aria-label={t.profileOpenAria}
-            className="flex min-w-0 items-center gap-2.5 text-left transition-opacity hover:opacity-85 active:scale-[0.98]"
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition-all hover:opacity-90 active:scale-[0.99]"
           >
             <img
               src="/icon.svg"
@@ -575,18 +574,6 @@ export function HomePage({
                 )}
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => {
-                haptics.light();
-                onOpenProfile();
-              }}
-              aria-label={t.profileOpenAria}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] transition-transform active:scale-95"
-            >
-              <User className="h-4.5 w-4.5" aria-hidden="true" />
-            </button>
           </div>
         </div>
       </header>
@@ -738,25 +725,30 @@ export function HomePage({
         )}
       </section>
 
-      {/* Single Circular Voice AI FAB (auto-hides on scroll down) */}
+      {/* Single Circular Voice AI FAB anchored to app container (auto-hides on scroll down) */}
       <div
-        className={`pointer-events-none fixed right-4 bottom-24 z-30 transition-all duration-300 ease-out ${
-          fabVisible ? 'translate-y-0 opacity-100' : 'translate-y-24 opacity-0'
-        }`}
+        className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
+        style={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' }}
       >
-        <button
-          type="button"
-          onClick={() => {
-            haptics.medium();
-            onOpenVoiceInput();
-          }}
-          aria-label={t.voiceButtonAria}
-          className={`fab-shadow inline-flex h-14 w-14 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--accent-text)] transition-transform hover:brightness-95 active:scale-95 ${
-            fabVisible ? 'pointer-events-auto' : 'pointer-events-none'
-          }`}
-        >
-          <Mic className="h-6 w-6" aria-hidden="true" />
-        </button>
+        <div className="flex w-full max-w-lg justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              haptics.medium();
+              onOpenVoiceInput();
+            }}
+            aria-label={t.voiceButtonAria}
+            aria-hidden={!fabVisible}
+            tabIndex={fabVisible ? 0 : -1}
+            className={`fab-shadow inline-flex h-[54px] w-[54px] items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--accent-text)] transition-all duration-300 ease-out hover:brightness-95 active:scale-95 ${
+              fabVisible
+                ? 'pointer-events-auto translate-y-0 opacity-100'
+                : 'pointer-events-none translate-y-24 opacity-0'
+            }`}
+          >
+            <Mic className="h-6 w-6" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </div>
   );

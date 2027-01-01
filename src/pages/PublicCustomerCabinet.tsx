@@ -456,9 +456,9 @@ export function PublicCustomerCabinet({ token, onExitToApp }: PublicCustomerCabi
                             {item.name} × {item.qty}
                           </span>
                         ))}
-                        {tx.discount_amount && tx.discount_amount > 0 && (
+                        {Number(tx.discount_amount) > 0 && (
                           <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                            −{formatSomoni(tx.discount_amount, lang)}
+                            −{formatSomoni(Number(tx.discount_amount), lang)}
                           </span>
                         )}
                       </div>

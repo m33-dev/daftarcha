@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Banknote, Check, Clock, QrCode, User } from 'lucide-react';
+import { Banknote, Check, Clock, QrCode } from 'lucide-react';
 import { translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import type {
@@ -22,13 +22,17 @@ import {
   toLocalDateString,
 } from '../utils/finance';
 import { AmountInputWithCalc } from './AmountInputWithCalc';
+import { CustomerPicker } from './CustomerPicker';
 import { LineItemsPicker, type LineItemsResult } from './LineItemsPicker';
 import { ModalSheet } from './ModalSheet';
 import { NativeDatePickerButton } from './NativeDatePickerButton';
 
+export type CashModalMode = 'sale' | 'income' | 'expense';
+
 interface CashEntryModalProps {
   open: boolean;
   type: CashEntryType;
+  mode?: CashModalMode;
   editingEntry?: CashEntry | null;
   lang: Language;
   isSaving: boolean;
@@ -58,6 +62,7 @@ function formatInitialAmount(amount: number): string {
 export function CashEntryModal({
   open,
   type,
+  mode,
   editingEntry,
   lang,
   isSaving,
@@ -75,6 +80,7 @@ export function CashEntryModal({
   const isEditing = Boolean(editingEntry);
   const effectiveType: CashEntryType = editingEntry?.type ?? type;
   const isIncome = effectiveType === 'income';
+  const isSaleMode = !isEditing && mode === 'sale' && isIncome;
   const categoryOptions = isIncome ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
 
   const todayStr = useMemo(() => toLocalDateString(), []);
@@ -179,9 +185,11 @@ export function CashEntryModal({
     ? isIncome
       ? t.cashModalEditIncomeTitle
       : t.cashModalEditExpenseTitle
-    : isIncome
-      ? t.cashModalIncomeTitle
-      : t.cashModalExpenseTitle;
+    : isSaleMode
+      ? t.cashModalNewSaleTitle
+      : isIncome
+        ? t.cashModalIncomeTitle
+        : t.cashModalExpenseTitle;
 
   return (
     <ModalSheet
@@ -221,37 +229,29 @@ export function CashEntryModal({
           placeholder={t.txAmountPlaceholder}
         />
 
-        {/* Optional Customer link for paid-immediately sales */}
+        {/* Custom iOS Searchable Customer Picker for paid-immediately sales */}
         {isIncome && customers.length > 0 && (
-          <div className="flex flex-col gap-1.5">
-            <label className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-              <User className="h-3.5 w-3.5" aria-hidden="true" />
-              {t.saleCustomerLabel}
-            </label>
-            <select
-              value={customerId}
-              onChange={(e) => setCustomerId(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] outline-none"
-            >
-              <option value="">{t.saleCustomerNone}</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <CustomerPicker
+            language={lang}
+            customers={customers}
+            value={customerId}
+            onChange={setCustomerId}
+            label={t.saleCustomerLabel}
+            emptyLabel={t.saleCustomerNone}
+          />
         )}
 
         {/* Optional Warehouse LineItemsPicker with Discounts */}
         {isIncome && inventoryEnabled && products.length > 0 && (
           <LineItemsPicker
+            key={isSaleMode ? 'sale-picker' : 'income-picker'}
             language={lang}
             products={products}
             value={lineItems}
             discountAmount={discountAmount}
             discountPercent={discountPercent}
             onChange={handleLineItemsChange}
+            defaultExpanded={isSaleMode}
           />
         )}
 

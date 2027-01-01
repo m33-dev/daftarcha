@@ -427,35 +427,37 @@ export function TransactionModal({
           </div>
         )}
 
-        <div className="flex flex-col gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            {t.txQuickChipsLabel}
-          </span>
-          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-            {chips.map((chip) => {
-              const isActive = comment
-                .split(',')
-                .map((s) => s.trim())
-                .includes(chip);
-              return (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => handleChipClick(chip)}
-                  aria-pressed={isActive}
-                  className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors active:scale-95 ${
-                    isActive
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
-                      : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
-                  }`}
-                >
-                  {isActive && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-                  {chip}
-                </button>
-              );
-            })}
+        {!(isDebt && inventoryEnabled && products.length > 0) && (
+          <div className="flex flex-col gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              {t.txQuickChipsLabel}
+            </span>
+            <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+              {chips.map((chip) => {
+                const isActive = comment
+                  .split(',')
+                  .map((s) => s.trim())
+                  .includes(chip);
+                return (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => handleChipClick(chip)}
+                    aria-pressed={isActive}
+                    className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors active:scale-95 ${
+                      isActive
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                        : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
+                    }`}
+                  >
+                    {isActive && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                    {chip}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor={commentId} className="text-sm font-semibold text-[var(--text)]">

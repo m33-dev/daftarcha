@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { setHorizontalGestureActive } from '../hooks/useScrollDirection';
 import { translations } from '../i18n/translations';
 import type { Language } from '../types';
 import { haptics } from '../utils/haptics';
@@ -125,6 +126,7 @@ export function KpiCarousel({
         return;
       }
       axisRef.current = 'horizontal';
+      setHorizontalGestureActive(true);
       setIsDragging(true);
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -145,6 +147,10 @@ export function KpiCarousel({
     const finalDx = dragXRef.current;
     const elapsed = Math.max(1, performance.now() - startTimeRef.current);
     const velocity = finalDx / elapsed;
+
+    if (wasHorizontal) {
+      setHorizontalGestureActive(false);
+    }
 
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -175,7 +181,7 @@ export function KpiCarousel({
   const deckBottomPad = count >= 3 ? 'pb-6' : count === 2 ? 'pb-3.5' : '';
 
   return (
-    <section aria-label={ariaLabel} className={`mb-3.5 ${className}`}>
+    <section aria-label={ariaLabel} className={`mb-3.5 overflow-x-clip ${className}`}>
       <div
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

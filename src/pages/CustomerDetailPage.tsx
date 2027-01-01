@@ -561,9 +561,9 @@ export function CustomerDetailPage({
                                   {item.name} × {item.qty}
                                 </span>
                               ))}
-                              {tx.discount_amount && tx.discount_amount > 0 && (
+                              {Number(tx.discount_amount) > 0 && (
                                 <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                                  −{formatSomoni(tx.discount_amount, language)}
+                                  −{formatSomoni(Number(tx.discount_amount), language)}
                                 </span>
                               )}
                             </div>
@@ -656,9 +656,9 @@ export function CustomerDetailPage({
                       <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                         {t.saleCustomerPaidBadge}
                       </span>
-                      {sale.discount_amount && sale.discount_amount > 0 && (
+                      {Number(sale.discount_amount) > 0 && (
                         <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                          −{formatSomoni(sale.discount_amount, language)}
+                          −{formatSomoni(Number(sale.discount_amount), language)}
                         </span>
                       )}
                     </div>

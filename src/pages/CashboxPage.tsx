@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Search,
   TrendingUp,
+  User,
   Wallet,
   X,
 } from 'lucide-react';
@@ -26,7 +27,7 @@ import { CASH_PAGE_SIZE, type CashFeedMeta } from '../hooks/useDaftarcha';
 import { useScrollDirection } from '../hooks/useScrollDirection';
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
 import { triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
-import type { CashEntry, CashEntryType, CashPeriod, Language, Shop } from '../types';
+import type { CashEntry, CashEntryType, CashPeriod, Customer, Language, Shop } from '../types';
 import { computeTodayVsYesterdayPace } from '../utils/analytics';
 import {
   filterCashEntriesByPeriod,
@@ -37,6 +38,7 @@ import {
 
 interface CashboxPageProps {
   shop: Shop;
+  customers?: Customer[];
   cashEntries: CashEntry[];
   cashFeed: CashEntry[];
   cashFeedMeta: CashFeedMeta;
@@ -59,6 +61,7 @@ interface CashboxPageProps {
 
 export function CashboxPage({
   shop,
+  customers = [],
   cashEntries,
   cashFeed,
   cashFeedMeta,
@@ -105,11 +108,47 @@ export function CashboxPage({
     summary.income > 0 ? Math.round((summary.cashIncome / summary.income) * 100) : 0;
   const qrPct = summary.income > 0 ? Math.max(0, 100 - cashPct) : 0;
 
-  // Group paginated feed entries visually by local calendar day (Сегодня / Вчера / 29 дек)
+  const customerMap = useMemo(
+    () => new Map(customers.map((c) => [c.id, c.name])),
+    [customers],
+  );
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const isSearchingFeed = normalizedQuery.length > 0;
+
+  const displayedFeed = useMemo(() => {
+    if (!isSearchingFeed) return cashFeed;
+    const qDot = normalizedQuery.replace(',', '.');
+    return periodEntries.filter((entry) => {
+      if (entry.comment.toLowerCase().includes(normalizedQuery)) return true;
+      const custName = entry.customer_id ? customerMap.get(entry.customer_id) : undefined;
+      if (custName && custName.toLowerCase().includes(normalizedQuery)) return true;
+      if (entry.items?.some((it) => it.name.toLowerCase().includes(normalizedQuery))) return true;
+      const catLabel = (t.cashCategories[entry.category] ?? entry.category).toLowerCase();
+      if (catLabel.includes(normalizedQuery) || entry.category.toLowerCase().includes(normalizedQuery)) {
+        return true;
+      }
+      const pmLabel = (
+        entry.payment_method === 'qr_card' ? t.cashMethodQr : t.cashMethodCash
+      ).toLowerCase();
+      if (
+        pmLabel.includes(normalizedQuery) ||
+        (entry.payment_method === 'qr_card' && normalizedQuery.includes('qr'))
+      ) {
+        return true;
+      }
+      const amtStr = String(entry.amount);
+      const amtComma = entry.amount.toFixed(2).replace('.', ',');
+      if (amtStr.includes(qDot) || amtComma.includes(normalizedQuery)) return true;
+      return false;
+    });
+  }, [isSearchingFeed, cashFeed, periodEntries, normalizedQuery, customerMap, t]);
+
+  // Group feed entries visually by local calendar day (Сегодня / Вчера / 29 дек)
   const groupedFeed = useMemo(() => {
     const groups: Array<{ dateKey: string; label: string; items: CashEntry[] }> = [];
     const map = new Map<string, CashEntry[]>();
-    for (const entry of cashFeed) {
+    for (const entry of displayedFeed) {
       const dateKey = isoToLocalDateString(entry.created_at) || 'unknown';
       const bucket = map.get(dateKey);
       if (bucket) {
@@ -125,11 +164,11 @@ export function CashboxPage({
       }
     }
     return groups;
-  }, [cashFeed, language]);
+  }, [displayedFeed, language]);
 
-  const totalCount = cashFeedMeta.total;
-  const remainingCount = Math.max(0, totalCount - cashFeed.length);
-  const showFeedSearch = periodEntries.length > 10 || totalCount > 10 || searchQuery.trim().length > 0;
+  const totalCount = isSearchingFeed ? displayedFeed.length : cashFeedMeta.total;
+  const remainingCount = isSearchingFeed ? 0 : Math.max(0, totalCount - cashFeed.length);
+  const showFeedSearch = periodEntries.length > 0 || cashFeedMeta.total > 0 || isSearchingFeed;
 
   const periods: Array<{ id: CashPeriod; label: string }> = [
     { id: 'today', label: t.cashPeriodToday },
@@ -382,7 +421,7 @@ export function CashboxPage({
               id={searchInputId}
               type="search"
               inputMode="search"
-              placeholder={t.historySearchPlaceholder}
+              placeholder={t.cashSearchPlaceholder}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="min-h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)]/75"
@@ -400,9 +439,9 @@ export function CashboxPage({
           </div>
         )}
 
-        {cashFeedMeta.isLoading && cashFeed.length === 0 ? (
+        {cashFeedMeta.isLoading && displayedFeed.length === 0 ? (
           <ListRowsSkeleton count={4} />
-        ) : cashFeed.length === 0 ? (
+        ) : displayedFeed.length === 0 ? (
           <div className="app-card flex flex-col items-center justify-center rounded-3xl px-6 py-10 text-center">
             <div className="mb-3 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--surface-subtle)] text-[var(--text-muted)]">
               <Wallet className="h-7 w-7" aria-hidden="true" />
@@ -430,6 +469,18 @@ export function CashboxPage({
                     const isIncome = entry.type === 'income';
                     const categoryLabel = t.cashCategories[entry.category] ?? entry.category;
                     const canModify = canModifyRecord(entry);
+                    const customerName = entry.customer_id
+                      ? customerMap.get(entry.customer_id)
+                      : undefined;
+                    const hasItems = Boolean(entry.items && entry.items.length > 0);
+                    const isDuplicateAutoComment =
+                      hasItems &&
+                      Boolean(entry.comment) &&
+                      Boolean(
+                        entry.items?.every((it) =>
+                          entry.comment.toLowerCase().includes(it.name.toLowerCase()),
+                        ),
+                      );
 
                     return (
                       <li key={entry.id} className="overflow-hidden rounded-2xl">
@@ -466,6 +517,12 @@ export function CashboxPage({
                                 <span className="text-sm font-bold text-[var(--text)]">
                                   {categoryLabel}
                                 </span>
+                                {customerName && (
+                                  <span className="inline-flex max-w-[160px] items-center gap-1 rounded-full bg-[var(--color-accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-accent)]">
+                                    <User className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                    <span className="truncate">{customerName}</span>
+                                  </span>
+                                )}
                                 <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
                                   {entry.payment_method === 'qr_card' ? (
                                     <QrCode className="h-2.5 w-2.5" aria-hidden="true" />
@@ -487,7 +544,7 @@ export function CashboxPage({
                                   </span>
                                 )}
                               </div>
-                              {entry.items && entry.items.length > 0 && (
+                              {hasItems && entry.items && (
                                 <div className="mt-1 flex flex-wrap items-center gap-1">
                                   {entry.items.slice(0, 3).map((item, idx) => (
                                     <span
@@ -502,14 +559,14 @@ export function CashboxPage({
                                       +{entry.items.length - 3}
                                     </span>
                                   )}
-                                  {entry.discount_amount && entry.discount_amount > 0 && (
+                                  {Number(entry.discount_amount) > 0 && (
                                     <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                                      −{formatSomoni(entry.discount_amount, language)}
+                                      −{formatSomoni(Number(entry.discount_amount), language)}
                                     </span>
                                   )}
                                 </div>
                               )}
-                              {entry.comment && (
+                              {entry.comment && !isDuplicateAutoComment && (
                                 <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                                   {entry.comment}
                                 </p>
@@ -553,7 +610,7 @@ export function CashboxPage({
               </div>
             ))}
 
-            {cashFeedMeta.hasMore && (
+            {!isSearchingFeed && cashFeedMeta.hasMore && (
               <button
                 type="button"
                 disabled={cashFeedMeta.isLoadingMore}

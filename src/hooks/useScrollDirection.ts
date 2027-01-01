@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 export type ScrollDirection = 'up' | 'down' | null;
 
 export interface UseScrollDirectionOptions {
-  /** Minimum scroll delta in pixels before switching direction (prevents jitter). Default: 12 */
+  /** Minimum vertical scroll delta in pixels before switching direction. Default: 13 */
   threshold?: number;
   /** Scroll top distance considered "at the top" (always shows controls). Default: 40 */
   topOffset?: number;
@@ -20,14 +20,35 @@ export interface ScrollDirectionState {
 }
 
 /**
- * Tracks scroll direction via requestAnimationFrame with a jitter threshold.
- * Reveals floating controls when scrolling up or near the top (scrollTop < topOffset),
- * and hides them smoothly when scrolling down through long lists.
+ * Shared lock count for active horizontal gestures (e.g. KpiCarousel card swipes, SwipeableRow).
+ * While > 0 (or within a short cooldown after release), vertical scroll-hide logic is paused
+ * so horizontal card swiping NEVER accidentally hides BottomNav or FABs.
+ */
+let horizontalGestureDepth = 0;
+let horizontalGestureCooldownUntil = 0;
+
+export function setHorizontalGestureActive(active: boolean): void {
+  if (active) {
+    horizontalGestureDepth += 1;
+  } else {
+    horizontalGestureDepth = Math.max(0, horizontalGestureDepth - 1);
+    horizontalGestureCooldownUntil = performance.now() + 260;
+  }
+}
+
+function isHorizontalGestureLocked(): boolean {
+  return horizontalGestureDepth > 0 || performance.now() < horizontalGestureCooldownUntil;
+}
+
+/**
+ * Tracks strictly vertical scroll direction via requestAnimationFrame with a jitter threshold.
+ * - Never hides controls when scrollTop <= 10 (or < topOffset).
+ * - Ignores scroll events while a horizontal swipe gesture (KpiCarousel / SwipeableRow) is active.
  */
 export function useScrollDirection(
   options: UseScrollDirectionOptions = {},
 ): ScrollDirectionState {
-  const { threshold = 12, topOffset = 40, targetRef } = options;
+  const { threshold = 13, topOffset = 40, targetRef } = options;
 
   const [direction, setDirection] = useState<ScrollDirection>(null);
   const [isAtTop, setIsAtTop] = useState(true);
@@ -55,17 +76,24 @@ export function useScrollDirection(
 
     const initial = getScrollPosition();
     lastScrollYRef.current = initial.scrollTop;
-    setIsAtTop(initial.scrollTop < topOffset);
+    setIsAtTop(initial.scrollTop <= Math.max(10, topOffset));
     setDirection(null);
 
     const update = () => {
       rafIdRef.current = null;
       const { scrollTop, scrollHeight, clientHeight } = getScrollPosition();
-      const atTop = scrollTop < topOffset;
+      const effectiveTopOffset = Math.max(10, topOffset);
+      const atTop = scrollTop <= effectiveTopOffset;
       setIsAtTop(atTop);
 
       if (atTop) {
         setDirection('up');
+        lastScrollYRef.current = scrollTop;
+        return;
+      }
+
+      // Never hide BottomNav/FAB while swiping KpiCarousel or SwipeableRow horizontally
+      if (isHorizontalGestureLocked()) {
         lastScrollYRef.current = scrollTop;
         return;
       }
@@ -77,12 +105,12 @@ export function useScrollDirection(
         return;
       }
 
-      const delta = scrollTop - lastScrollYRef.current;
-      if (Math.abs(delta) < threshold) {
+      const deltaY = scrollTop - lastScrollYRef.current;
+      if (Math.abs(deltaY) <= Math.max(12, threshold)) {
         return;
       }
 
-      setDirection(delta > 0 ? 'down' : 'up');
+      setDirection(deltaY > 0 ? 'down' : 'up');
       lastScrollYRef.current = scrollTop;
     };
 

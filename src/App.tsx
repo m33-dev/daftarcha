@@ -3,13 +3,13 @@ import { AddCustomerModal } from './components/AddCustomerModal';
 import { AddSupplierModal } from './components/AddSupplierModal';
 import { BottomNav } from './components/BottomNav';
 import { BrandLogo } from './components/BrandLogo';
-import { CashEntryModal } from './components/CashEntryModal';
+import { CashEntryModal, type CashModalMode } from './components/CashEntryModal';
 import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { ConfirmDialog } from './components/ConfirmDialog';
-import { ModalSheet } from './components/ModalSheet';
 import { OfflineBanner } from './components/OfflineBanner';
 import type { PinModalMode } from './components/PinModal';
 import type { ProductReturnPrefill } from './components/ProductReturnModal';
+import { QuickCustomerPickerModal } from './components/QuickCustomerPickerModal';
 import { DashboardSkeleton, ListRowsSkeleton, ReportsSkeleton } from './components/Skeletons';
 import { SupplierTransactionModal } from './components/SupplierTransactionModal';
 import { Toast } from './components/Toast';
@@ -17,7 +17,7 @@ import { TransactionModal, type TransactionSubmitExtras } from './components/Tra
 import type { ConfirmedVoiceAction } from './components/VoiceInputModal';
 import { useSecurity } from './context/SecurityContext';
 import { useDaftarcha } from './hooks/useDaftarcha';
-import { formatSomoni, translations } from './i18n/translations';
+import { translations } from './i18n/translations';
 import { IS_DEMO_MODE } from './lib/supabase';
 import {
   initTelegramApp,
@@ -47,7 +47,6 @@ import type {
   TransactionType,
 } from './types';
 import { downloadCustomersCsv } from './utils/exportCsv';
-import { haptics } from './utils/haptics';
 import { lazyNamedWithRetry, scheduleIdlePrefetch } from './utils/lazyWithRetry';
 
 // Chunk loaders (reused by Smart Idle Prefetch)
@@ -288,8 +287,9 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
   const [cashModalState, setCashModalState] = useState<{
     open: boolean;
     type: CashEntryType;
+    mode?: CashModalMode;
     editingEntry: CashEntry | null;
-  }>({ open: false, type: 'income', editingEntry: null });
+  }>({ open: false, type: 'income', mode: 'income', editingEntry: null });
 
   const [supplierModalOpen, setSupplierModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
@@ -878,11 +878,6 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     );
   }
 
-  const quickPickCustomers =
-    quickPickState.type === 'payment'
-      ? customers.filter((c) => c.balance > 0)
-      : customers;
-
   return (
     <>
       {!IS_DEMO_MODE && (
@@ -905,12 +900,12 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           allTransactions={allTransactions}
           language={language}
           onQuickSale={() =>
-            setCashModalState({ open: true, type: 'income', editingEntry: null })
+            setCashModalState({ open: true, type: 'income', mode: 'sale', editingEntry: null })
           }
           onQuickDebt={() => setQuickPickState({ open: true, type: 'debt' })}
           onQuickPayDebt={() => setQuickPickState({ open: true, type: 'payment' })}
           onQuickExpense={() =>
-            setCashModalState({ open: true, type: 'expense', editingEntry: null })
+            setCashModalState({ open: true, type: 'expense', mode: 'expense', editingEntry: null })
           }
           onOpenVoiceInput={() => setVoiceModalOpen(true)}
           onOpenQuickQr={() => setQuickQrOpen(true)}
@@ -952,7 +947,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                 onLoadCashFeed={loadCashFeed}
                 onLoadMoreCashFeed={loadMoreCashFeed}
                 onOpenAddCashEntry={(type) =>
-                  setCashModalState({ open: true, type, editingEntry: null })
+                  setCashModalState({ open: true, type, mode: type, editingEntry: null })
                 }
                 onEditCashEntry={(entry) => {
                   if (!canModifyRecord(entry)) {
@@ -1299,43 +1294,18 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
       )}
 
       {/* Quick Customer Picker for HomePage "В долг" / "Оплата долга" */}
-      <ModalSheet
+      <QuickCustomerPickerModal
         open={quickPickState.open}
+        type={quickPickState.type}
+        customers={customers}
+        language={language}
         onClose={() => setQuickPickState((prev) => ({ ...prev, open: false }))}
-        title={t.homeQuickPayPickCustomer}
-        closeLabel={t.close}
-      >
-        {quickPickCustomers.length === 0 ? (
-          <p className="py-8 text-center text-sm text-[var(--text-muted)]">
-            {t.homeQuickPayNoDebtors}
-          </p>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {quickPickCustomers.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => {
-                  haptics.light();
-                  setQuickPickState((prev) => ({ ...prev, open: false }));
-                  setSelectedCustomerId(c.id);
-                  setTxModalState({ open: true, type: quickPickState.type, editingTx: null });
-                }}
-                className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 text-left active:scale-[0.98]"
-              >
-                <span className="text-sm font-bold text-[var(--text)] truncate">{c.name}</span>
-                <span
-                  className={`text-sm font-extrabold tabular-nums ${
-                    c.balance > 0 ? 'text-[var(--danger-ink)]' : 'text-[var(--success-ink)]'
-                  }`}
-                >
-                  {formatSomoni(c.balance, language)}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-      </ModalSheet>
+        onSelect={(customer) => {
+          setQuickPickState((prev) => ({ ...prev, open: false }));
+          setSelectedCustomerId(customer.id);
+          setTxModalState({ open: true, type: quickPickState.type, editingTx: null });
+        }}
+      />
 
       <AddCustomerModal
         open={customerModalOpen}
@@ -1369,6 +1339,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
       <CashEntryModal
         open={cashModalState.open}
         type={cashModalState.type}
+        mode={cashModalState.mode}
         editingEntry={cashModalState.editingEntry}
         customers={customers}
         products={products}

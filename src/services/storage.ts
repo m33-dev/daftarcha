@@ -3043,7 +3043,19 @@ export async function getCashEntriesPage(
       all = filterCashEntriesByPeriod(all, period);
     }
     if (q) {
-      all = all.filter((e) => e.comment.toLowerCase().includes(q));
+      const qDot = q.replace(',', '.');
+      const customerNames = new Map(db.customers.map((c) => [c.id, c.name.toLowerCase()]));
+      all = all.filter((e) => {
+        if (e.comment.toLowerCase().includes(q)) return true;
+        if (e.customer_id && (customerNames.get(e.customer_id) ?? '').includes(q)) return true;
+        if (e.items?.some((it) => it.name.toLowerCase().includes(q))) return true;
+        if (e.category.toLowerCase().includes(q)) return true;
+        if (e.payment_method.toLowerCase().includes(q)) return true;
+        if (String(e.amount).includes(qDot) || e.amount.toFixed(2).replace('.', ',').includes(q)) {
+          return true;
+        }
+        return false;
+      });
     }
     const items = all.slice(offset, offset + limit);
     return {
@@ -3485,7 +3497,14 @@ export async function getSupplierTransactionsPage(
       db.supplier_transactions.filter((tx) => tx.supplier_id === supplierId),
     );
     if (q) {
-      all = all.filter((tx) => tx.comment.toLowerCase().includes(q));
+      const qDot = q.replace(',', '.');
+      all = all.filter(
+        (tx) =>
+          tx.comment.toLowerCase().includes(q) ||
+          Boolean(tx.items?.some((it) => it.name.toLowerCase().includes(q))) ||
+          String(tx.amount).includes(qDot) ||
+          tx.amount.toFixed(2).replace('.', ',').includes(q),
+      );
     }
     const items = all.slice(offset, offset + limit);
     return {

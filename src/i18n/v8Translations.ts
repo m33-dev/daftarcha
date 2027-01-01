@@ -183,6 +183,14 @@ export interface V8TranslationStrings {
   voiceIntentShopping: string;
   voiceIntentReturn: string;
   voiceSampleV8: string[];
+
+  // v8.1 UX Polish additions
+  cashModalNewSaleTitle: string;
+  customerPickerSearchPlaceholder: string;
+  customerPickerShowingRecent: (shown: number, total: number) => string;
+  customerPickerEmptySearch: string;
+  homeQuickDebtPickCustomer: string;
+  cashSearchPlaceholder: string;
 }
 
 export const v8Translations: Record<Language, V8TranslationStrings> = {
@@ -404,6 +412,14 @@ export const v8Translations: Record<Language, V8TranslationStrings> = {
       'Фарҳод 2 дафтарро баргардонд, брак',
       'Алишер 2 нон ва шакар ба қарз гирифт',
     ],
+
+    cashModalNewSaleTitle: 'Фурӯши нав',
+    customerPickerSearchPlaceholder: 'Ҷустуҷӯ аз рӯи ном ё телефон...',
+    customerPickerShowingRecent: (shown, total) =>
+      `Охирин ${shown} аз ${total} нишон дода шуд — ҷустуҷӯро истифода баред`,
+    customerPickerEmptySearch: 'Мизоҷ ёфт нашуд',
+    homeQuickDebtPickCustomer: 'Мизоҷро интихоб кунед',
+    cashSearchPlaceholder: 'Ҷустуҷӯ аз рӯи мизоҷ, мол, маблағ...',
   },
   ru: {
     appSubtitleV8: 'Умная тетрадь магазина',
@@ -623,5 +639,13 @@ export const v8Translations: Record<Language, V8TranslationStrings> = {
       'Фарход вернул 2 тетради, брак',
       'Алишер взял 2 хлеба и сахар в долг',
     ],
+
+    cashModalNewSaleTitle: 'Новая продажа',
+    customerPickerSearchPlaceholder: 'Поиск по имени или телефону...',
+    customerPickerShowingRecent: (shown, total) =>
+      `Показаны последние ${shown} из ${total} — воспользуйтесь поиском`,
+    customerPickerEmptySearch: 'Клиенты не найдены',
+    homeQuickDebtPickCustomer: 'Выберите клиента',
+    cashSearchPlaceholder: 'Поиск по клиенту, товару, сумме...',
   },
 };
