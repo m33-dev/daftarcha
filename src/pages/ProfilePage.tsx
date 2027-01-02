@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   ChevronDown,
@@ -8,9 +9,11 @@ import {
   Cloud,
   Coffee,
   Copy,
+  Crown,
   Download,
   HelpCircle,
   Lock,
+  LogOut,
   MessageCircle,
   Pencil,
   RefreshCw,
@@ -19,17 +22,22 @@ import {
   ShieldCheck,
   Sparkles,
   Store,
-  X,
 } from 'lucide-react';
-import { acquireModalScrollLock } from '../components/ModalSheet';
+import { ModalSheet } from '../components/ModalSheet';
 import { DONATE_WALLETS, SUPPORT_TELEGRAM_URL } from '../constants/donate';
 import { APP_VERSION } from '../constants/version';
 import { useSecurity } from '../context/SecurityContext';
-import { useTheme } from '../context/ThemeContext';
 import { translations } from '../i18n/translations';
+import { IS_DEMO_MODE } from '../lib/supabase';
 import { openExternalUrl } from '../lib/telegram';
 import type { Language, Shop, ShopProfileUpdate } from '../types';
 import { haptics } from '../utils/haptics';
+import {
+  checkVoiceQuota,
+  getEffectivePlan,
+  getPlanLimits,
+  getTrialDaysRemaining,
+} from '../utils/planLimits';
 
 interface ProfilePageProps {
   shop: Shop;
@@ -39,9 +47,11 @@ interface ProfilePageProps {
   pendingSyncCount: number;
   onBack: () => void;
   onOpenSettings: () => void;
+  onOpenSubscription: () => void;
   onUpdateProfile: (input: ShopProfileUpdate) => Promise<boolean>;
   onSyncNow: () => Promise<void>;
   onExportCsv: () => void;
+  onLogout: () => Promise<void>;
   onRequestUnlockOwner: (reason?: string) => void;
   onNotify: (message: string) => void;
 }
@@ -78,15 +88,16 @@ export function ProfilePage({
   pendingSyncCount,
   onBack,
   onOpenSettings,
+  onOpenSubscription,
   onUpdateProfile,
   onSyncNow,
   onExportCsv,
+  onLogout,
   onRequestUnlockOwner,
   onNotify,
 }: ProfilePageProps) {
   const t = translations[language];
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === 'dark';
+  const editFormId = useId();
   const { isSeller } = useSecurity();
   const isOwner = !isSeller;
 
@@ -100,24 +111,43 @@ export function ProfilePage({
 
   // Sync & Update state
   const [syncing, setSyncing] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<
     { state: 'idle' } | { state: 'latest'; version: string } | { state: 'available'; version: string }
   >({ state: 'idle' });
 
-  // Sheets
+  // Sheets (all unified onto ModalSheet)
   const [faqOpen, setFaqOpen] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [donateOpen, setDonateOpen] = useState(false);
 
-  const anySheetOpen = editOpen || faqOpen || donateOpen;
-  useEffect(() => {
-    if (!anySheetOpen) return;
-    return acquireModalScrollLock();
-  }, [anySheetOpen]);
+  const effectivePlan = getEffectivePlan(shop);
+  const planLimits = getPlanLimits(shop);
+  const trialDaysLeft = getTrialDaysRemaining(shop);
+  const voiceQuota = checkVoiceQuota(shop);
 
-  const maxProducts = shop.max_products ?? 500;
-  const usagePct = Math.min(100, Math.round((productsCount / Math.max(1, maxProducts)) * 100));
+  const maxProducts = planLimits.maxProducts;
+  const productsPct = Math.min(100, Math.round((productsCount / Math.max(1, maxProducts)) * 100));
+  const customersPct =
+    planLimits.maxCustomers !== null
+      ? Math.min(100, Math.round((customersCount / Math.max(1, planLimits.maxCustomers)) * 100))
+      : 0;
+  const voicePct = Math.min(
+    100,
+    Math.round((voiceQuota.used / Math.max(1, voiceQuota.limit)) * 100),
+  );
+
+  const planExpiresFormatted = shop.plan_expires_at
+    ? new Date(shop.plan_expires_at).toLocaleDateString(language === 'ru' ? 'ru-RU' : 'tg-TJ')
+    : null;
+  const planBadgeText =
+    effectivePlan === 'pro'
+      ? t.planBadgePro(planExpiresFormatted)
+      : effectivePlan === 'trial'
+        ? t.planBadgeTrial(trialDaysLeft)
+        : t.planBadgeFree;
 
   const openEditProfile = () => {
     haptics.light();
@@ -301,34 +331,141 @@ export function ProfilePage({
 
         {/* 2. Plan & Limits Card (Owner only) */}
         {isOwner && (
-          <section className="app-card rounded-3xl p-4 space-y-2.5">
-            <div className="flex items-center justify-between">
+          <section className="app-card rounded-3xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">
-                {t.profilePlanTitle}
+                {t.planSectionTitle}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                <Sparkles className="h-3 w-3" />
-                {t.profilePlanFreeBadge}
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  effectivePlan === 'free'
+                    ? 'bg-[var(--surface-subtle)] text-[var(--text-muted)]'
+                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                }`}
+              >
+                {effectivePlan === 'free' ? (
+                  <Sparkles className="h-3 w-3" />
+                ) : (
+                  <Crown className="h-3 w-3" />
+                )}
+                {planBadgeText}
               </span>
             </div>
-            <div>
-              <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
-                <span className="text-[var(--text)]">
-                  {t.profileProductsUsage(productsCount, maxProducts)}
-                </span>
-                <span className="text-[var(--text-muted)] tabular-nums">
-                  {t.profileCustomersCount(customersCount)}
-                </span>
+
+            {/* Progress bars */}
+            <div className="space-y-2.5">
+              {/* Products */}
+              <div>
+                <div className="flex items-center justify-between text-xs font-semibold mb-1">
+                  <span className="text-[var(--text)]">{t.planProgressProducts}</span>
+                  <span className="text-[var(--text-muted)] tabular-nums">
+                    {productsCount} / {maxProducts}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${productsPct}%`,
+                      backgroundColor: productsPct >= 90 ? '#f59e0b' : 'var(--color-accent)',
+                    }}
+                  />
+                </div>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
-                <div
-                  className="h-full rounded-full transition-all duration-300"
-                  style={{
-                    width: `${usagePct}%`,
-                    backgroundColor: usagePct > 85 ? '#f59e0b' : 'var(--color-accent)',
-                  }}
-                />
+
+              {/* Customers */}
+              <div>
+                <div className="flex items-center justify-between text-xs font-semibold mb-1">
+                  <span className="text-[var(--text)]">{t.planProgressCustomers}</span>
+                  <span className="text-[var(--text-muted)] tabular-nums">
+                    {planLimits.maxCustomers !== null
+                      ? `${customersCount} / ${planLimits.maxCustomers}`
+                      : `${customersCount} • ${t.planUnlimited}`}
+                  </span>
+                </div>
+                {planLimits.maxCustomers !== null && (
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${customersPct}%`,
+                        backgroundColor: customersPct >= 90 ? '#f59e0b' : 'var(--color-accent)',
+                      }}
+                    />
+                  </div>
+                )}
               </div>
+
+              {/* Voice AI */}
+              <div>
+                <div className="flex items-center justify-between text-xs font-semibold mb-1">
+                  <span className="text-[var(--text)]">
+                    {voiceQuota.period === 'day'
+                      ? t.planProgressVoiceToday
+                      : t.planProgressVoiceMonth}
+                  </span>
+                  <span className="text-[var(--text-muted)] tabular-nums">
+                    {voiceQuota.used} / {voiceQuota.limit}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${voicePct}%`,
+                      backgroundColor: voicePct >= 90 ? '#f59e0b' : 'var(--color-accent)',
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.light();
+                  onOpenSubscription();
+                }}
+                className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 text-xs font-extrabold text-white shadow-sm active:scale-[0.98]"
+              >
+                <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t.planOpenBtn}</span>
+              </button>
+
+              {IS_DEMO_MODE && (
+                <div className="inline-flex items-center gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-1 text-[11px] font-bold">
+                  <span className="px-1.5 text-[var(--text-muted)]">{t.planDemoSwitchLabel}:</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptics.selection();
+                      void onUpdateProfile({ plan: 'free', plan_expires_at: null });
+                    }}
+                    className={`rounded-xl px-2 py-1 transition-colors ${
+                      effectivePlan === 'free'
+                        ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm'
+                        : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    Free
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptics.selection();
+                      void onUpdateProfile({ plan: 'pro', plan_expires_at: null });
+                    }}
+                    className={`rounded-xl px-2 py-1 transition-colors ${
+                      effectivePlan !== 'free'
+                        ? 'bg-amber-500 text-white shadow-sm'
+                        : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    Pro
+                  </button>
+                </div>
+              )}
             </div>
           </section>
         )}
@@ -505,6 +642,21 @@ export function ProfilePage({
           </button>
         </section>
 
+        {/* Logout Button (Owner only) */}
+        {isOwner && (
+          <button
+            type="button"
+            onClick={() => {
+              haptics.light();
+              setLogoutConfirmOpen(true);
+            }}
+            className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-3xl border border-rose-500/25 bg-rose-500/10 px-4 text-sm font-bold text-rose-600 transition-colors hover:bg-rose-500/15 active:scale-[0.98] dark:text-rose-400"
+          >
+            <LogOut className="h-4.5 w-4.5" aria-hidden="true" />
+            <span>{IS_DEMO_MODE ? t.profileLogoutDemoBtn : t.profileLogoutBtn}</span>
+          </button>
+        )}
+
         {/* Footer */}
         <footer className="py-4 text-center space-y-1">
           <p className="text-xs font-bold text-[var(--text-muted)]">
@@ -514,201 +666,216 @@ export function ProfilePage({
         </footer>
       </div>
 
-      {/* Edit Profile Sheet */}
-      {editOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm sheet-backdrop"
-          onClick={() => setEditOpen(false)}
-        >
-          <div
-            className={`w-full max-w-md rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl sheet-content ${
-              isDark ? 'bg-zinc-900 text-zinc-100' : 'bg-white text-zinc-900'
-            }`}
-            onClick={(e) => e.stopPropagation()}
+      {/* Edit Profile Sheet (Unified ModalSheet) */}
+      <ModalSheet
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title={t.profileEditBtn}
+        closeLabel={t.close}
+        footer={
+          <button
+            type="submit"
+            form={editFormId}
+            disabled={savingProfile || !shopName.trim()}
+            className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-base font-bold text-white shadow-sm transition-transform active:scale-[0.98] disabled:opacity-40"
+            style={{ backgroundColor: 'var(--color-accent)' }}
           >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
-              <h3 className="text-base font-bold">{t.profileEditBtn}</h3>
-              <button
-                type="button"
-                onClick={() => setEditOpen(false)}
-                className="p-2 rounded-full bg-[var(--surface-subtle)] text-[var(--text-muted)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
+            <Check className="h-5 w-5" aria-hidden="true" />
+            <span>{savingProfile ? t.saving : t.profileSaveBtn}</span>
+          </button>
+        }
+      >
+        <form id={editFormId} onSubmit={handleSaveProfile} className="space-y-3.5">
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">
+              {t.settingsShopNameLabel}
+            </label>
+            <input
+              type="text"
+              value={shopName}
+              onChange={(e) => setShopName(e.target.value)}
+              required
+              className="min-h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 text-sm text-[var(--text)] outline-none focus:border-[var(--color-accent)]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">
+              {t.profileOwnerNameLabel}
+            </label>
+            <input
+              type="text"
+              value={ownerName}
+              onChange={(e) => setOwnerName(e.target.value)}
+              placeholder={t.profileOwnerNamePlaceholder}
+              className="min-h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 text-sm text-[var(--text)] outline-none focus:border-[var(--color-accent)]"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">
+                {t.profilePhoneLabel}
+              </label>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+992 ..."
+                className="min-h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 text-sm text-[var(--text)] outline-none focus:border-[var(--color-accent)]"
+              />
             </div>
-            <form onSubmit={handleSaveProfile} className="p-5 space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">
-                  {t.settingsShopNameLabel}
-                </label>
-                <input
-                  type="text"
-                  value={shopName}
-                  onChange={(e) => setShopName(e.target.value)}
-                  required
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-sm outline-none"
-                />
+            <div>
+              <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">
+                {t.profileCityLabel}
+              </label>
+              <input
+                type="text"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder={t.profileCityPlaceholder}
+                className="min-h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 text-sm text-[var(--text)] outline-none focus:border-[var(--color-accent)]"
+              />
+            </div>
+          </div>
+        </form>
+      </ModalSheet>
+
+      {/* FAQ Sheet (Unified ModalSheet) */}
+      <ModalSheet
+        open={faqOpen}
+        onClose={() => setFaqOpen(false)}
+        title={t.profileMenuFaq}
+        closeLabel={t.close}
+      >
+        <div className="space-y-2">
+          {t.profileFaqItems.map((item, idx) => {
+            const isOpen = openFaqIdx === idx;
+            return (
+              <div
+                key={item.q}
+                className="rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)]/60 overflow-hidden"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.selection();
+                    setOpenFaqIdx(isOpen ? null : idx);
+                  }}
+                  className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-bold text-[var(--text)]"
+                >
+                  <span>{item.q}</span>
+                  {isOpen ? (
+                    <ChevronUp className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                  )}
+                </button>
+                {isOpen && (
+                  <p className="px-4 pb-3.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                    {item.a}
+                  </p>
+                )}
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">
-                  {t.profileOwnerNameLabel}
-                </label>
-                <input
-                  type="text"
-                  value={ownerName}
-                  onChange={(e) => setOwnerName(e.target.value)}
-                  placeholder={t.profileOwnerNamePlaceholder}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-sm outline-none"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
+            );
+          })}
+        </div>
+      </ModalSheet>
+
+      {/* Choypuli / Donate Sheet (Unified ModalSheet) */}
+      <ModalSheet
+        open={donateOpen}
+        onClose={() => setDonateOpen(false)}
+        title={t.donateTitle}
+        closeLabel={t.close}
+      >
+        <div className="space-y-3.5">
+          <p className="text-sm leading-relaxed text-[var(--text-muted)]">{t.donateMessage}</p>
+          <p className="text-xs font-semibold text-[var(--text-muted)]">{t.donateQrHint}</p>
+
+          <div className="space-y-2">
+            {DONATE_WALLETS.map((wallet) => (
+              <button
+                key={wallet.id}
+                type="button"
+                onClick={() => handleCopyDonate(wallet.phone)}
+                className="flex w-full items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 text-left active:scale-[0.98]"
+              >
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">
-                    {t.profilePhoneLabel}
-                  </label>
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+992 ..."
-                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-sm outline-none"
-                  />
+                  <p className="text-[11px] font-semibold text-[var(--text-muted)]">
+                    {wallet.label}
+                  </p>
+                  <p className="text-sm font-extrabold tabular-nums text-[var(--text)]">
+                    {wallet.phone}
+                  </p>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">
-                    {t.profileCityLabel}
-                  </label>
-                  <input
-                    type="text"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder={t.profileCityPlaceholder}
-                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-sm outline-none"
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={savingProfile || !shopName.trim()}
-                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold text-white shadow-lg disabled:opacity-40 active:scale-[0.98]"
-                style={{ backgroundColor: 'var(--color-accent)' }}
-              >
-                <Check className="h-4 w-4" />
-                <span>{savingProfile ? t.saving : t.profileSaveBtn}</span>
+                <Copy className="h-4 w-4 text-[var(--color-accent)]" />
               </button>
-            </form>
+            ))}
           </div>
         </div>
-      )}
+      </ModalSheet>
 
-      {/* FAQ Sheet */}
-      {faqOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm sheet-backdrop"
-          onClick={() => setFaqOpen(false)}
-        >
-          <div
-            className={`w-full max-w-md max-h-[82vh] flex flex-col rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl sheet-content ${
-              isDark ? 'bg-zinc-900 text-zinc-100' : 'bg-white text-zinc-900'
-            }`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0">
-              <h3 className="text-base font-bold">{t.profileMenuFaq}</h3>
+      {/* Logout Confirmation Sheet (Unified ModalSheet) */}
+      <ModalSheet
+        open={logoutConfirmOpen}
+        onClose={() => !loggingOut && setLogoutConfirmOpen(false)}
+        title={t.profileLogoutConfirmTitle}
+        closeLabel={t.close}
+        variant="centered"
+        footer={
+          <div className="flex flex-col gap-2">
+            {pendingSyncCount > 0 && (
               <button
                 type="button"
-                onClick={() => setFaqOpen(false)}
-                className="p-2 rounded-full bg-[var(--surface-subtle)] text-[var(--text-muted)]"
+                disabled={syncing}
+                onClick={() => void handleSync()}
+                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-accent)] px-4 text-sm font-bold text-white active:scale-[0.98] disabled:opacity-50"
               >
-                <X className="h-4 w-4" />
+                <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin keep-motion' : ''}`} />
+                <span>{t.profileLogoutSyncFirstBtn}</span>
               </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 space-y-2">
-              {t.profileFaqItems.map((item, idx) => {
-                const isOpen = openFaqIdx === idx;
-                return (
-                  <div
-                    key={item.q}
-                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)]/60 overflow-hidden"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        haptics.selection();
-                        setOpenFaqIdx(isOpen ? null : idx);
-                      }}
-                      className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-bold"
-                    >
-                      <span>{item.q}</span>
-                      {isOpen ? (
-                        <ChevronUp className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-                      )}
-                    </button>
-                    {isOpen && (
-                      <p className="px-4 pb-3.5 text-xs leading-relaxed text-[var(--text-muted)]">
-                        {item.a}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Choypuli / Donate Sheet */}
-      {donateOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm sheet-backdrop"
-          onClick={() => setDonateOpen(false)}
-        >
-          <div
-            className={`w-full max-w-md rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl sheet-content ${
-              isDark ? 'bg-zinc-900 text-zinc-100' : 'bg-white text-zinc-900'
-            }`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
-              <h3 className="text-base font-bold">{t.donateTitle}</h3>
+            )}
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setDonateOpen(false)}
-                className="p-2 rounded-full bg-[var(--surface-subtle)] text-[var(--text-muted)]"
+                disabled={loggingOut}
+                onClick={() => setLogoutConfirmOpen(false)}
+                className="min-h-12 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 text-sm font-bold text-[var(--text)] active:scale-[0.98]"
               >
-                <X className="h-4 w-4" />
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={async () => {
+                  setLoggingOut(true);
+                  try {
+                    await onLogout();
+                    setLogoutConfirmOpen(false);
+                  } finally {
+                    setLoggingOut(false);
+                  }
+                }}
+                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-2xl bg-rose-600 px-4 text-sm font-bold text-white active:scale-[0.98] disabled:opacity-50"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>{t.profileLogoutActionBtn}</span>
               </button>
             </div>
-            <div className="p-5 space-y-3.5">
-              <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-                {t.donateMessage}
-              </p>
-              <p className="text-xs font-semibold text-[var(--text-muted)]">{t.donateQrHint}</p>
-
-              <div className="space-y-2">
-                {DONATE_WALLETS.map((wallet) => (
-                  <button
-                    key={wallet.id}
-                    type="button"
-                    onClick={() => handleCopyDonate(wallet.phone)}
-                    className="flex w-full items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 text-left active:scale-[0.98]"
-                  >
-                    <div>
-                      <p className="text-[11px] font-semibold text-[var(--text-muted)]">
-                        {wallet.label}
-                      </p>
-                      <p className="text-sm font-extrabold tabular-nums">{wallet.phone}</p>
-                    </div>
-                    <Copy className="h-4 w-4 text-[var(--color-accent)]" />
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
+        }
+      >
+        <div className="space-y-3">
+          {pendingSyncCount > 0 && (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-rose-500/35 bg-rose-500/10 p-3 text-xs font-semibold text-rose-600 dark:text-rose-400">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{t.profileLogoutPendingWarning(pendingSyncCount)}</span>
+            </div>
+          )}
+          <p className="text-sm leading-relaxed text-[var(--text-muted)]">
+            {t.profileLogoutConfirmBody}
+          </p>
         </div>
-      )}
+      </ModalSheet>
     </div>
   );
 }

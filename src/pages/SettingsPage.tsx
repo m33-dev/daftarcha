@@ -36,6 +36,7 @@ import type {
   ShopPaymentSettings,
 } from '../types';
 import { downloadCustomersCsv } from '../utils/exportCsv';
+import { getPlanLimits, type PaywallFeatureReason } from '../utils/planLimits';
 
 interface SettingsPageProps {
   shop: Shop;
@@ -47,6 +48,7 @@ interface SettingsPageProps {
   onUpdateShopName: (name: string) => Promise<void>;
   onUpdateShopPayment: (patch: Partial<ShopPaymentSettings>) => Promise<boolean>;
   onToggleInventory?: (enabled: boolean) => Promise<void>;
+  onUpdateReturnWindow?: (days: number | null) => Promise<void>;
   onResetDemo: () => Promise<void>;
   onOpenPinModal: (mode: PinModalMode) => void;
   onSwitchToSeller: () => void;
@@ -54,8 +56,11 @@ interface SettingsPageProps {
   onChangeSellerEditPolicy: (policy: SellerEditPolicy) => Promise<void>;
   onToggleSellerStrictPrivacy: (strict: boolean) => Promise<void>;
   onToggleSellerAllowReturns?: (allow: boolean) => Promise<void>;
+  onPaywall?: (reason: PaywallFeatureReason) => void;
   onNotify: (message: string) => void;
 }
+
+const PRESET_RETURN_DAYS = [3, 7, 14] as const;
 
 export function SettingsPage({
   shop,
@@ -67,6 +72,7 @@ export function SettingsPage({
   onUpdateShopName,
   onUpdateShopPayment,
   onToggleInventory,
+  onUpdateReturnWindow,
   onResetDemo,
   onOpenPinModal,
   onSwitchToSeller,
@@ -74,16 +80,28 @@ export function SettingsPage({
   onChangeSellerEditPolicy,
   onToggleSellerStrictPrivacy,
   onToggleSellerAllowReturns,
+  onPaywall,
   onNotify,
 }: SettingsPageProps) {
   const t = translations[language];
   const { hasPin, isSeller, sellerEditPolicy, sellerStrictPrivacy, sellerAllowReturns } = useSecurity();
+  const planLimits = getPlanLimits(shop);
   const shopNameId = useId();
   const shopNameErrId = useId();
 
   const [shopName, setShopName] = useState(shop.name);
   const [nameError, setNameError] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+
+  const currentReturnWindow =
+    shop.return_window_days === undefined ? 7 : shop.return_window_days;
+  const isCustomReturnWindow =
+    currentReturnWindow !== null &&
+    !(PRESET_RETURN_DAYS as readonly number[]).includes(currentReturnWindow);
+  const [showCustomReturnInput, setShowCustomReturnInput] = useState(isCustomReturnWindow);
+  const [customReturnDaysRaw, setCustomReturnDaysRaw] = useState(
+    currentReturnWindow !== null ? String(currentReturnWindow) : '30',
+  );
 
   useEffect(() => {
     setShopName(shop.name);
@@ -102,6 +120,11 @@ export function SettingsPage({
   };
 
   const handleExportCsv = () => {
+    if (!planLimits.allowCsvExport) {
+      triggerHapticNotification('warning');
+      onPaywall?.('csv_export');
+      return;
+    }
     if (customers.length === 0) {
       onNotify(t.settingsBackupEmpty);
       triggerHapticNotification('warning');
@@ -563,6 +586,113 @@ export function SettingsPage({
                       }`}
                     />
                   </button>
+                </div>
+              )}
+
+              {onUpdateReturnWindow && (
+                <div className="space-y-2.5 pt-3 border-t border-[var(--border)]">
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--text)]">
+                      {t.returnWindowTitle}
+                    </p>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {t.returnWindowHint}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {PRESET_RETURN_DAYS.map((days) => {
+                      const active = !showCustomReturnInput && currentReturnWindow === days;
+                      return (
+                        <button
+                          key={days}
+                          type="button"
+                          onClick={() => {
+                            triggerHapticSelection();
+                            setShowCustomReturnInput(false);
+                            void onUpdateReturnWindow(days);
+                          }}
+                          className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-xs font-bold transition-colors active:scale-95 ${
+                            active
+                              ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                              : 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text)]'
+                          }`}
+                        >
+                          {active && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                          {t.returnWindowDaysChip(days)}
+                        </button>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHapticSelection();
+                        setShowCustomReturnInput(false);
+                        void onUpdateReturnWindow(null);
+                      }}
+                      className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-xs font-bold transition-colors active:scale-95 ${
+                        !showCustomReturnInput && currentReturnWindow === null
+                          ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                          : 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text)]'
+                      }`}
+                    >
+                      {!showCustomReturnInput && currentReturnWindow === null && (
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {t.returnWindowUnlimited}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHapticSelection();
+                        setShowCustomReturnInput(true);
+                      }}
+                      className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-xs font-bold transition-colors active:scale-95 ${
+                        showCustomReturnInput || isCustomReturnWindow
+                          ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                          : 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text)]'
+                      }`}
+                    >
+                      {(showCustomReturnInput || isCustomReturnWindow) && (
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {t.returnWindowCustom}
+                    </button>
+                  </div>
+
+                  {(showCustomReturnInput || isCustomReturnWindow) && (
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={365}
+                        value={customReturnDaysRaw}
+                        onChange={(e) => setCustomReturnDaysRaw(e.target.value)}
+                        placeholder={t.returnWindowCustomPlaceholder}
+                        className="min-h-10 w-36 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-sm font-bold tabular-nums text-[var(--text)] outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => {
+                          const parsed = Number.parseInt(customReturnDaysRaw, 10);
+                          if (!Number.isFinite(parsed) || parsed < 1 || parsed > 365) {
+                            triggerHapticNotification('error');
+                            return;
+                          }
+                          triggerHapticImpact('light');
+                          void onUpdateReturnWindow(parsed);
+                        }}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-3.5 text-xs font-bold text-[var(--accent-text)] active:scale-95 disabled:opacity-50"
+                      >
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{t.save}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </section>

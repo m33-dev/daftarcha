@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { markSellerCreatedRecord, useSecurity } from '../context/SecurityContext';
 import { formatSomoni, translations } from '../i18n/translations';
-import { IS_DEMO_MODE } from '../lib/supabase';
+import { IS_DEMO_MODE, supabase } from '../lib/supabase';
 import { getTelegramUser, triggerHapticImpact, triggerHapticNotification } from '../lib/telegram';
 import * as storage from '../services/storage';
 import type {
@@ -1650,6 +1650,66 @@ export function useDaftarcha() {
     }
   }, [shop, language, showToast, loadShopCollections, hydrateFromShop]);
 
+  const [passwordRecoveryPending, setPasswordRecoveryPending] = useState(false);
+
+  useEffect(() => {
+    if (IS_DEMO_MODE || !supabase) return;
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecoveryPending(true);
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const clearPasswordRecovery = useCallback(() => {
+    setPasswordRecoveryPending(false);
+  }, []);
+
+  const recordVoiceUsage = useCallback(async (): Promise<void> => {
+    if (!shop) return;
+    try {
+      const updated = await storage.incrementShopVoiceUsage(shop);
+      setShop(updated);
+    } catch {
+      // Non-blocking telemetry counter
+    }
+  }, [shop]);
+
+  const signOutSession = useCallback(async (): Promise<void> => {
+    try {
+      if (!IS_DEMO_MODE && supabase) {
+        await supabase.auth.signOut();
+      }
+      // Clear offline queue & session-only caches while keeping theme & language intact
+      try {
+        window.localStorage.removeItem('daftarcha_offline_queue_v1');
+      } catch {
+        // ignore storage errors
+      }
+      setShop(null);
+      setCustomers([]);
+      setAllTransactions([]);
+      setTransactionsByCustomer({});
+      setCustomerTxMeta({});
+      setCashEntries([]);
+      setCashFeed([]);
+      setSuppliers([]);
+      setAllSupplierTransactions([]);
+      setTransactionsBySupplier({});
+      setSupplierTxMeta({});
+      setShoppingList([]);
+      setProducts([]);
+      setProductReturns([]);
+      setPendingSyncCount(0);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : translations[language].genericError;
+      showToast(msg);
+    }
+  }, [language, showToast]);
+
   return {
     shop,
     customers,
@@ -1672,6 +1732,8 @@ export function useDaftarcha() {
     isOnline,
     isSyncing,
     pendingSyncCount,
+    passwordRecoveryPending,
+    clearPasswordRecovery,
     error,
     toastMessage,
     showToast,
@@ -1682,6 +1744,8 @@ export function useDaftarcha() {
     updateShopProfile,
     updateShopSecurity,
     updateShopPayment,
+    recordVoiceUsage,
+    signOutSession,
     syncNow,
     loadCustomerTransactions,
     loadMoreCustomerTransactions,

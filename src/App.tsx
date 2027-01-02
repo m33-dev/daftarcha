@@ -49,12 +49,18 @@ import type {
 } from './types';
 import { downloadCustomersCsv } from './utils/exportCsv';
 import { lazyNamedWithRetry, scheduleIdlePrefetch } from './utils/lazyWithRetry';
+import {
+  checkVoiceQuota,
+  getPlanLimits,
+  type PaywallFeatureReason,
+} from './utils/planLimits';
 
 // Chunk loaders (reused by Smart Idle Prefetch)
 const loadFinancePage = () => import('./pages/FinancePage');
 const loadGoodsPage = () => import('./pages/GoodsPage');
 
 // Lazy-loaded secondary screens (3G-resilient with automatic retries)
+const AuthPage = lazyNamedWithRetry(() => import('./pages/AuthPage'), 'AuthPage');
 const FinancePage = lazyNamedWithRetry(loadFinancePage, 'FinancePage');
 const GoodsPage = lazyNamedWithRetry(loadGoodsPage, 'GoodsPage');
 const AllCustomersPage = lazyNamedWithRetry(
@@ -89,6 +95,10 @@ const RestockModal = lazyNamedWithRetry(() => import('./components/RestockModal'
 const ProductReturnModal = lazyNamedWithRetry(
   () => import('./components/ProductReturnModal'),
   'ProductReturnModal',
+);
+const SubscriptionModal = lazyNamedWithRetry(
+  () => import('./components/SubscriptionModal'),
+  'SubscriptionModal',
 );
 
 function ScreenSkeletonShell({ variant }: { variant: 'list' | 'reports' }) {
@@ -196,6 +206,8 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     isOnline,
     isSyncing,
     pendingSyncCount,
+    passwordRecoveryPending,
+    clearPasswordRecovery,
     error,
     toastMessage,
     showToast,
@@ -207,6 +219,8 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     updateShopProfile,
     updateShopSecurity,
     updateShopPayment,
+    recordVoiceUsage,
+    signOutSession,
     loadCustomerTransactions,
     loadMoreCustomerTransactions,
     addCustomer,
@@ -320,9 +334,62 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
 
   const [quickQrOpen, setQuickQrOpen] = useState(false);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [authScreenActive, setAuthScreenActive] = useState(false);
+  const [subscriptionModalState, setSubscriptionModalState] = useState<{
+    open: boolean;
+    reason: PaywallFeatureReason;
+  }>({ open: false, reason: 'general' });
 
   const t = translations[language];
   const inventoryEnabled = shop?.inventory_enabled !== false;
+  const planLimits = getPlanLimits(shop);
+
+  const openPaywall = (reason: PaywallFeatureReason = 'general') => {
+    setSubscriptionModalState({ open: true, reason });
+  };
+
+  const openVoiceWithQuota = () => {
+    const quota = checkVoiceQuota(shop);
+    if (!quota.allowed) {
+      triggerHapticNotification('warning');
+      openPaywall('voice_limit');
+      return;
+    }
+    setVoiceModalOpen(true);
+  };
+
+  const openAddCustomerWithLimit = () => {
+    if (planLimits.maxCustomers !== null && customers.length >= planLimits.maxCustomers) {
+      triggerHapticNotification('warning');
+      openPaywall('customers_limit');
+      return;
+    }
+    setEditingCustomer(null);
+    setCustomerModalOpen(true);
+  };
+
+  const openAddProductWithLimit = () => {
+    if (products.length >= planLimits.maxProducts) {
+      triggerHapticNotification('warning');
+      openPaywall('products_limit');
+      return;
+    }
+    setProductModalState({ open: true, editingProduct: null });
+  };
+
+  const openAddSupplierWithLimit = () => {
+    if (isSeller) {
+      handleRequestUnlockOwner(t.ownerOnlyHint);
+      return;
+    }
+    if (planLimits.maxSuppliers !== null && suppliers.length >= planLimits.maxSuppliers) {
+      triggerHapticNotification('warning');
+      openPaywall('suppliers_limit');
+      return;
+    }
+    setEditingSupplier(null);
+    setSupplierModalOpen(true);
+  };
 
   useEffect(() => {
     return initTelegramApp();
@@ -797,6 +864,11 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
   };
 
   const handleSwitchToSeller = () => {
+    if (!planLimits.allowSellerMode) {
+      triggerHapticNotification('warning');
+      openPaywall('seller_mode');
+      return;
+    }
     if (switchToSeller()) {
       triggerHapticNotification('success');
       showToast(t.switchedToSellerToast);
@@ -826,6 +898,11 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     showToast(t.sellerPolicySavedToast);
   };
 
+  const handleUpdateReturnWindow = async (days: number | null) => {
+    await updateShopProfile({ return_window_days: days });
+    showToast(t.sellerPolicySavedToast);
+  };
+
   const handleToggleInventory = async (enabled: boolean) => {
     await updateShopProfile({ inventory_enabled: enabled });
     if (!enabled && goodsSubTab === 'inventory') {
@@ -833,8 +910,48 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
     }
   };
 
+  const handleLogout = async () => {
+    await signOutSession();
+    setSelectedCustomerId(null);
+    setSelectedSupplierId(null);
+    setScreen('home');
+    setReturnTab('home');
+    setAuthScreenActive(true);
+  };
+
   if (isLoading) {
     return <DashboardSkeleton />;
+  }
+
+  if (passwordRecoveryPending || authScreenActive) {
+    return (
+      <>
+        <ChunkErrorBoundary language={language} resetKey="auth-page">
+          <Suspense fallback={<DashboardSkeleton />}>
+            <AuthPage
+              language={language}
+              initialMode={passwordRecoveryPending ? 'reset' : 'login'}
+              onLanguageChange={(lang) => void setLanguage(lang)}
+              onAuthSuccess={async () => {
+                clearPasswordRecovery();
+                setAuthScreenActive(false);
+                await retryLoad();
+                setScreen('home');
+                setReturnTab('home');
+              }}
+              onEnterDemo={() => {
+                clearPasswordRecovery();
+                setAuthScreenActive(false);
+                void retryLoad();
+                setScreen('home');
+                setReturnTab('home');
+              }}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+        <Toast message={toastMessage} />
+      </>
+    );
   }
 
   if (!shop && error && customers.length === 0) {
@@ -901,7 +1018,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
           onQuickExpense={() =>
             setCashModalState({ open: true, type: 'expense', mode: 'expense', editingEntry: null })
           }
-          onOpenVoiceInput={() => setVoiceModalOpen(true)}
+          onOpenVoiceInput={openVoiceWithQuota}
           onOpenQuickQr={() => setQuickQrOpen(true)}
           onOpenProfile={handleOpenProfile}
           onOpenDueCustomers={() => handleOpenAllCustomers('due_today')}
@@ -963,6 +1080,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                   openReturnModalWithGuard({
                     sourceType: 'cash_sale',
                     sourceId: entry.id,
+                    sourceCreatedAt: entry.created_at,
                     customerId: entry.customer_id ?? null,
                     items: entry.items ?? null,
                   })
@@ -971,11 +1089,8 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                 allTransactions={allTransactions}
                 onSelectCustomer={(id) => handleOpenCustomerDetail(id, 'finance')}
                 onOpenAllCustomers={handleOpenAllCustomers}
-                onOpenAddCustomer={() => {
-                  setEditingCustomer(null);
-                  setCustomerModalOpen(true);
-                }}
-                onOpenVoiceInput={() => setVoiceModalOpen(true)}
+                onOpenAddCustomer={openAddCustomerWithLimit}
+                onOpenVoiceInput={openVoiceWithQuota}
                 onOpenQuickQr={() => setQuickQrOpen(true)}
                 onOpenProfile={handleOpenProfile}
                 onOpenSettings={handleOpenSettings}
@@ -991,14 +1106,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                 onSubTabChange={setGoodsSubTab}
                 products={products}
                 productReturns={productReturns}
-                onAddProduct={() => {
-                  const max = shop.max_products ?? 500;
-                  if (products.length >= max) {
-                    showToast(t.inventoryLimitReached(max));
-                    return;
-                  }
-                  setProductModalState({ open: true, editingProduct: null });
-                }}
+                onAddProduct={openAddProductWithLimit}
                 onEditProduct={(prod) => {
                   if (isSeller) {
                     handleRequestUnlockOwner(t.ownerOnlyHint);
@@ -1035,14 +1143,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                 onDeleteShoppingItem={removeShoppingItem}
                 onClearBought={clearBoughtShopping}
                 onSelectSupplier={handleOpenSupplierDetail}
-                onOpenAddSupplier={() => {
-                  if (isSeller) {
-                    handleRequestUnlockOwner(t.ownerOnlyHint);
-                    return;
-                  }
-                  setEditingSupplier(null);
-                  setSupplierModalOpen(true);
-                }}
+                onOpenAddSupplier={openAddSupplierWithLimit}
                 onOpenQuickQr={() => setQuickQrOpen(true)}
                 onOpenProfile={handleOpenProfile}
                 onOpenSettings={handleOpenSettings}
@@ -1062,11 +1163,8 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                   window.scrollTo({ top: 0 });
                 }}
                 onSelectCustomer={(id) => handleOpenCustomerDetail(id, 'all_customers')}
-                onOpenAddCustomer={() => {
-                  setEditingCustomer(null);
-                  setCustomerModalOpen(true);
-                }}
-                onOpenVoiceInput={() => setVoiceModalOpen(true)}
+                onOpenAddCustomer={openAddCustomerWithLimit}
+                onOpenVoiceInput={openVoiceWithQuota}
               />
             )}
 
@@ -1084,6 +1182,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                 onOpenProfile={handleOpenProfile}
                 onOpenSettings={handleOpenSettings}
                 onRequestUnlockOwner={handleRequestUnlockOwner}
+                onPaywall={openPaywall}
                 onNotify={showToast}
               />
             )}
@@ -1097,11 +1196,17 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                 pendingSyncCount={pendingSyncCount}
                 onBack={() => setScreen(returnTab)}
                 onOpenSettings={handleOpenSettings}
+                onOpenSubscription={() => openPaywall('general')}
                 onUpdateProfile={updateShopProfile}
                 onSyncNow={async () => {
                   await syncNow();
                 }}
                 onExportCsv={() => {
+                  if (!planLimits.allowCsvExport) {
+                    triggerHapticNotification('warning');
+                    openPaywall('csv_export');
+                    return;
+                  }
                   if (customers.length === 0) {
                     showToast(t.settingsBackupEmpty);
                     return;
@@ -1109,6 +1214,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                   downloadCustomersCsv(customers, shop.name, language);
                   showToast(t.settingsBackupDone(customers.length));
                 }}
+                onLogout={handleLogout}
                 onRequestUnlockOwner={handleRequestUnlockOwner}
                 onNotify={showToast}
               />
@@ -1191,6 +1297,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                   openReturnModalWithGuard({
                     sourceType: 'cash_sale',
                     sourceId: entry.id,
+                    sourceCreatedAt: entry.created_at,
                     customerId: entry.customer_id ?? selectedCustomerId,
                     items: entry.items ?? null,
                   })
@@ -1199,6 +1306,7 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                   openReturnModalWithGuard({
                     sourceType: 'debt',
                     sourceId: tx.id,
+                    sourceCreatedAt: tx.created_at,
                     customerId: tx.customer_id,
                     items: tx.items ?? null,
                   })
@@ -1274,13 +1382,22 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
                 onUpdateShopName={updateShopName}
                 onUpdateShopPayment={updateShopPayment}
                 onToggleInventory={handleToggleInventory}
+                onUpdateReturnWindow={handleUpdateReturnWindow}
                 onResetDemo={resetDemo}
-                onOpenPinModal={(mode) => setPinModalState({ open: true, mode, reason: undefined })}
+                onOpenPinModal={(mode) => {
+                  if (!planLimits.allowSellerMode && mode === 'setup_and_switch') {
+                    triggerHapticNotification('warning');
+                    openPaywall('seller_mode');
+                    return;
+                  }
+                  setPinModalState({ open: true, mode, reason: undefined });
+                }}
                 onSwitchToSeller={handleSwitchToSeller}
                 onTogglePrivacyDefault={handleTogglePrivacyDefault}
                 onChangeSellerEditPolicy={handleChangeSellerEditPolicy}
                 onToggleSellerStrictPrivacy={handleToggleSellerStrictPrivacy}
                 onToggleSellerAllowReturns={handleToggleSellerAllowReturns}
+                onPaywall={openPaywall}
                 onNotify={showToast}
               />
             )}
@@ -1424,10 +1541,28 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
               products={products}
               customers={customers}
               prefill={returnModalState.prefill}
+              returnWindowDays={shop.return_window_days}
+              isSeller={isSeller}
+              onRequestUnlockOwner={handleRequestUnlockOwner}
               onSave={async (input) => {
                 await recordProductReturn(input);
               }}
               onClose={() => setReturnModalState({ open: false, prefill: null })}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      )}
+
+      {subscriptionModalState.open && (
+        <ChunkErrorBoundary language={language} resetKey="subscription-modal">
+          <Suspense fallback={null}>
+            <SubscriptionModal
+              open={subscriptionModalState.open}
+              shop={shop}
+              language={language}
+              reason={subscriptionModalState.reason}
+              onClose={() => setSubscriptionModalState((prev) => ({ ...prev, open: false }))}
+              onNotify={showToast}
             />
           </Suspense>
         </ChunkErrorBoundary>
@@ -1492,7 +1627,11 @@ function MainShopApp({ onOpenPublicPreview }: MainShopAppProps) {
               lang={language}
               isSaving={isSaving}
               onClose={() => setVoiceModalOpen(false)}
-              onConfirm={handleConfirmVoiceAction}
+              onConfirm={async (action) => {
+                const ok = await handleConfirmVoiceAction(action);
+                if (ok) void recordVoiceUsage();
+                return ok;
+              }}
             />
           </Suspense>
         </ChunkErrorBoundary>

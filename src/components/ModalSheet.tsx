@@ -5,6 +5,7 @@ interface ModalSheetProps {
   open: boolean;
   onClose: () => void;
   title: string;
+  subtitle?: string;
   closeLabel: string;
   variant?: 'sheet' | 'centered';
   footer?: ReactNode;
@@ -45,6 +46,7 @@ export function ModalSheet({
   open,
   onClose,
   title,
+  subtitle,
   closeLabel,
   variant = 'sheet',
   footer,
@@ -129,23 +131,28 @@ export function ModalSheet({
       {...({ closedby: 'any' } as Record<string, string>)}
     >
       {variant === 'sheet' && (
-        <div className="flex shrink-0 justify-center pt-2.5 pb-1 sm:hidden" aria-hidden="true">
-          <div className="h-1.5 w-11 rounded-full bg-[var(--border-strong)]" />
+        <div className="flex shrink-0 justify-center pt-2.5 pb-1" aria-hidden="true">
+          <div className="h-1.5 w-10 rounded-full bg-zinc-300 dark:bg-zinc-700" />
         </div>
       )}
 
-      <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-3 pb-2">
-        <h1
-          id={titleId}
-          className="text-lg font-bold tracking-tight text-[var(--text)]"
-        >
-          {title}
-        </h1>
+      <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-2.5 pb-2">
+        <div className="min-w-0 flex-1">
+          <h1
+            id={titleId}
+            className="truncate text-lg font-bold tracking-tight text-[var(--text)]"
+          >
+            {title}
+          </h1>
+          {subtitle && (
+            <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">{subtitle}</p>
+          )}
+        </div>
         <button
           type="button"
           onClick={onClose}
           aria-label={closeLabel}
-          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-subtle)] active:scale-95"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-subtle)] active:scale-95"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </button>

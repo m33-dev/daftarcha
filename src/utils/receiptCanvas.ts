@@ -1,5 +1,6 @@
 import { formatDateTime, formatSomoni, translations } from '../i18n/translations';
 import type { Customer, Language, Shop, Transaction } from '../types';
+import { getPlanLimits } from './planLimits';
 import {
   formatCardNumber,
   loadImageElement,
@@ -81,6 +82,7 @@ export async function renderReceiptToCanvas(
 
   const shouldRenderPaymentBlock =
     showPayment && Boolean(qrImg || paymentPhone || paymentCard);
+  const showWatermark = getPlanLimits(shop).receiptWatermark;
 
   const dpr = 2;
   const logicalW = 380;
@@ -94,7 +96,9 @@ export async function renderReceiptToCanvas(
         ? 96
         : 76
     : 0;
-  const logicalH = 304 + phoneExtraHeight + opsSectionHeight + paymentBlockHeight;
+  const watermarkExtraHeight = showWatermark ? 16 : 0;
+  const logicalH =
+    304 + phoneExtraHeight + opsSectionHeight + paymentBlockHeight + watermarkExtraHeight;
 
   canvas.width = logicalW * dpr;
   canvas.height = logicalH * dpr;
@@ -368,7 +372,7 @@ export async function renderReceiptToCanvas(
   }
 
   // Footer divider & polite signature
-  const footerY = cardY + cardH - 36;
+  const footerY = cardY + cardH - (showWatermark ? 48 : 36);
   ctx.save();
   ctx.strokeStyle = '#E5E7EB';
   ctx.lineWidth = 1;
@@ -383,6 +387,12 @@ export async function renderReceiptToCanvas(
   ctx.fillStyle = '#4B5563';
   ctx.textAlign = 'center';
   ctx.fillText(t.receiptFooterThanks, innerX + innerW / 2, footerY + 10);
+
+  if (showWatermark) {
+    ctx.font = `500 10px ${fontStack}`;
+    ctx.fillStyle = '#9CA3AF';
+    ctx.fillText(t.receiptCreatedInDaftarcha, innerX + innerW / 2, footerY + 26);
+  }
 
   ctx.restore();
 }

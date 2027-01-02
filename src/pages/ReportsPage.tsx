@@ -44,6 +44,7 @@ import {
 } from '../utils/analytics';
 import { downloadFullReportCsv } from '../utils/exportCsv';
 import { isOverCreditLimit, roundMoney, summarizeCashEntries } from '../utils/finance';
+import { getPlanLimits, type PaywallFeatureReason } from '../utils/planLimits';
 
 interface ReportsPageProps {
   shop: Shop;
@@ -58,6 +59,7 @@ interface ReportsPageProps {
   onOpenQuickQr?: () => void;
   onOpenSettings: () => void;
   onRequestUnlockOwner?: (reason?: string) => void;
+  onPaywall?: (reason: PaywallFeatureReason) => void;
   onNotify: (message: string) => void;
 }
 
@@ -79,11 +81,14 @@ export function ReportsPage({
   onOpenQuickQr,
   onOpenSettings,
   onRequestUnlockOwner,
+  onPaywall,
   onNotify,
 }: ReportsPageProps) {
   const t = translations[language];
   const { isSeller, hideSummaryAmounts: privacyMode } = useSecurity();
-  const [period, setPeriod] = useState<ReportPeriod>(30);
+  const planLimits = getPlanLimits(shop);
+  const [selectedPeriod, setSelectedPeriod] = useState<ReportPeriod>(30);
+  const period: ReportPeriod = planLimits.allowFullReports ? selectedPeriod : 7;
 
   const periodCashEntries = useMemo(
     () => filterEntriesForReportPeriod(cashEntries, period),
@@ -244,6 +249,11 @@ export function ReportsPage({
   );
 
   const handleExportFullReport = () => {
+    if (!planLimits.allowCsvExport) {
+      triggerHapticNotification('warning');
+      onPaywall?.('csv_export');
+      return;
+    }
     downloadFullReportCsv({
       shopName: shop.name,
       periodDays: period,
@@ -327,6 +337,7 @@ export function ReportsPage({
         className="mb-3.5 grid grid-cols-3 gap-1 rounded-2xl bg-[var(--surface-subtle)] p-1"
       >
         {periodOptions.map((opt) => {
+          const locked = !planLimits.allowFullReports && opt.value !== 7;
           const active = period === opt.value;
           return (
             <button
@@ -335,18 +346,24 @@ export function ReportsPage({
               role="tab"
               aria-selected={active}
               onClick={() => {
+                if (locked) {
+                  triggerHapticNotification('warning');
+                  onPaywall?.('reports_full');
+                  return;
+                }
                 if (!active) {
                   triggerHapticImpact('light');
-                  setPeriod(opt.value);
+                  setSelectedPeriod(opt.value);
                 }
               }}
-              className={`min-h-11 rounded-xl text-xs font-bold transition-all active:scale-[0.98] sm:text-sm ${
+              className={`inline-flex min-h-11 items-center justify-center gap-1 rounded-xl text-xs font-bold transition-all active:scale-[0.98] sm:text-sm ${
                 active
                   ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm ring-1 ring-[var(--border)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text)]'
               }`}
             >
-              {opt.label}
+              {locked && <Lock className="h-3 w-3 opacity-70" aria-hidden="true" />}
+              <span>{opt.label}</span>
             </button>
           );
         })}
@@ -448,41 +465,79 @@ export function ReportsPage({
               </p>
             </div>
 
-            {/* 5. Net Margin on Sales (v8.0) */}
-            <div className="app-card rounded-2xl p-3.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
-                <TrendingUp className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
-                <span className="truncate">{t.reportsNetMarginLabel}</span>
+            {/* 5. Net Margin on Sales (Pro) */}
+            {planLimits.allowFullReports ? (
+              <div className="app-card rounded-2xl p-3.5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
+                  <TrendingUp className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+                  <span className="truncate">{t.reportsNetMarginLabel}</span>
+                </div>
+                <p className="mt-1.5 text-xl font-extrabold text-[var(--success-ink)]">
+                  <AnimatedAmount
+                    value={businessMetrics.netMargin}
+                    language={language}
+                    masked={privacyMode}
+                  />
+                </p>
+                <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                  {t.goodsTabInventory}
+                </p>
               </div>
-              <p className="mt-1.5 text-xl font-extrabold text-[var(--success-ink)]">
-                <AnimatedAmount
-                  value={businessMetrics.netMargin}
-                  language={language}
-                  masked={privacyMode}
-                />
-              </p>
-              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                {t.goodsTabInventory}
-              </p>
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHapticImpact('light');
+                  onPaywall?.('reports_full');
+                }}
+                className="app-card flex flex-col items-start rounded-2xl p-3.5 text-left active:scale-[0.98]"
+              >
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
+                  <Lock className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                  <span className="truncate">{t.reportsNetMarginLabel}</span>
+                </div>
+                <span className="mt-2 inline-flex rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                  {t.planProName}
+                </span>
+              </button>
+            )}
 
-            {/* 6. Returns & Defect (v8.0) */}
-            <div className="app-card rounded-2xl p-3.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
-                <RotateCcw className="h-3.5 w-3.5 text-rose-500" aria-hidden="true" />
-                <span className="truncate">{t.reportsReturnsAndDefectLabel}</span>
+            {/* 6. Returns & Defect (Pro) */}
+            {planLimits.allowFullReports ? (
+              <div className="app-card rounded-2xl p-3.5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
+                  <RotateCcw className="h-3.5 w-3.5 text-rose-500" aria-hidden="true" />
+                  <span className="truncate">{t.reportsReturnsAndDefectLabel}</span>
+                </div>
+                <p className="mt-1.5 text-xl font-extrabold text-[var(--danger-ink)]">
+                  <AnimatedAmount
+                    value={businessMetrics.returnsTotal}
+                    language={language}
+                    masked={privacyMode}
+                  />
+                </p>
+                <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
+                  {t.reportsReturnsCount(businessMetrics.returnsCount)}
+                </p>
               </div>
-              <p className="mt-1.5 text-xl font-extrabold text-[var(--danger-ink)]">
-                <AnimatedAmount
-                  value={businessMetrics.returnsTotal}
-                  language={language}
-                  masked={privacyMode}
-                />
-              </p>
-              <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
-                {t.reportsReturnsCount(businessMetrics.returnsCount)}
-              </p>
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHapticImpact('light');
+                  onPaywall?.('reports_full');
+                }}
+                className="app-card flex flex-col items-start rounded-2xl p-3.5 text-left active:scale-[0.98]"
+              >
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
+                  <Lock className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                  <span className="truncate">{t.reportsReturnsAndDefectLabel}</span>
+                </div>
+                <span className="mt-2 inline-flex rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                  {t.planProName}
+                </span>
+              </button>
+            )}
           </div>
         </section>
 

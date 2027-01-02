@@ -174,6 +174,8 @@ export interface ShopPaymentSettings {
   include_payment_in_receipt: boolean;
 }
 
+export type ShopPlan = 'free' | 'trial' | 'pro';
+
 export interface ShopProfileUpdate {
   name?: string;
   owner_name?: string | null;
@@ -181,6 +183,10 @@ export interface ShopProfileUpdate {
   city?: string | null;
   inventory_enabled?: boolean;
   seller_allow_returns?: boolean;
+  return_window_days?: number | null;
+  plan?: ShopPlan;
+  trial_ends_at?: string | null;
+  plan_expires_at?: string | null;
 }
 
 export interface Shop {
@@ -197,8 +203,16 @@ export interface Shop {
   seller_edit_policy?: SellerEditPolicy;
   seller_strict_privacy?: boolean;
   seller_allow_returns?: boolean;
+  return_window_days?: number | null;
   inventory_enabled?: boolean;
   max_products?: number;
+  plan?: ShopPlan;
+  trial_ends_at?: string | null;
+  plan_expires_at?: string | null;
+  ai_voice_daily_count?: number;
+  ai_voice_reset_date?: string | null;
+  ai_voice_monthly_count?: number;
+  ai_voice_month?: string | null;
   payment_bank?: PaymentBank | null;
   payment_phone?: string | null;
   payment_card?: string | null;

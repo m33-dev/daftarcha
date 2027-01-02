@@ -211,6 +211,102 @@ export interface V8TranslationStrings {
   returnsSummaryRestock: string;
   returnsSummaryDefect: string;
   returnsSummaryTotal: string;
+
+  // v8.2 Return window
+  returnWindowTitle: string;
+  returnWindowHint: string;
+  returnWindowDaysChip: (days: number) => string;
+  returnWindowUnlimited: string;
+  returnWindowCustom: string;
+  returnWindowCustomPlaceholder: string;
+  returnWindowExpiredBanner: (limitDays: number, elapsedDays: number) => string;
+  returnWindowOwnerOverrideBtn: string;
+  returnWindowSellerPinBtn: string;
+  returnWindowUnlockedBadge: string;
+
+  // v8.2 Auth & Logout
+  authLoginTitle: string;
+  authRegisterTitle: string;
+  authForgotTitle: string;
+  authResetTitle: string;
+  authEmailLabel: string;
+  authEmailPlaceholder: string;
+  authPasswordLabel: string;
+  authPasswordPlaceholder: string;
+  authNewPasswordLabel: string;
+  authOwnerNameLabel: string;
+  authOwnerNamePlaceholder: string;
+  authShopNameLabel: string;
+  authShopNamePlaceholder: string;
+  authCityLabel: string;
+  authCityPlaceholder: string;
+  authPhoneLabel: string;
+  authPhonePlaceholder: string;
+  authLoginBtn: string;
+  authRegisterBtn: string;
+  authForgotBtn: string;
+  authResetBtn: string;
+  authForgotLink: string;
+  authNoAccount: string;
+  authGoRegister: string;
+  authHaveAccount: string;
+  authGoLogin: string;
+  authBackToLogin: string;
+  authTryDemoBtn: string;
+  authForgotSent: string;
+  authRegisterConfirmEmail: string;
+  authResetSuccess: string;
+  authPasswordTooShort: string;
+  authInvalidEmail: string;
+  authDemoNotice: string;
+  profileLogoutBtn: string;
+  profileLogoutDemoBtn: string;
+  profileLogoutConfirmTitle: string;
+  profileLogoutConfirmBody: string;
+  profileLogoutPendingWarning: (count: number) => string;
+  profileLogoutSyncFirstBtn: string;
+  profileLogoutActionBtn: string;
+
+  // v8.2 Plans, Limits & SubscriptionModal
+  planFreeName: string;
+  planTrialName: string;
+  planProName: string;
+  planBadgeFree: string;
+  planBadgeTrial: (daysLeft: number) => string;
+  planBadgePro: (expiresLabel?: string | null) => string;
+  planSectionTitle: string;
+  planOpenBtn: string;
+  planProgressProducts: string;
+  planProgressCustomers: string;
+  planProgressVoiceToday: string;
+  planProgressVoiceMonth: string;
+  planUnlimited: string;
+  planDemoSwitchLabel: string;
+  subscriptionTitle: string;
+  subscriptionSubtitle: string;
+  subscriptionPeriodMonth: string;
+  subscriptionPeriodYear: string;
+  subscriptionSaveBadge: (pct: number) => string;
+  subscriptionConnectBtn: string;
+  subscriptionPaymentTitle: string;
+  subscriptionPaymentHint: string;
+  subscriptionSendTelegram: string;
+  subscriptionSendWhatsApp: string;
+  subscriptionBackToPlans: string;
+  subscriptionCompareFeature: string;
+  subscriptionRows: Array<{ feature: string; free: string; pro: string }>;
+  paywallReasons: Record<
+    | 'customers_limit'
+    | 'products_limit'
+    | 'suppliers_limit'
+    | 'voice_limit'
+    | 'seller_mode'
+    | 'reports_full'
+    | 'csv_export'
+    | 'general',
+    string
+  >;
+  receiptCreatedInDaftarcha: string;
 }
 
 export const v8Translations: Record<Language, V8TranslationStrings> = {
@@ -459,6 +555,111 @@ export const v8Translations: Record<Language, V8TranslationStrings> = {
     returnsSummaryRestock: 'Ба анбор',
     returnsSummaryDefect: 'Брак',
     returnsSummaryTotal: 'Ҳамагӣ',
+
+    returnWindowTitle: 'Мӯҳлати баргардонидани мол',
+    returnWindowHint: 'Баъди гузаштани мӯҳлат фурӯшанда бе PIN бозгашт карда наметавонад',
+    returnWindowDaysChip: (days) => `${days} рӯз`,
+    returnWindowUnlimited: 'Бемаҳдуд',
+    returnWindowCustom: 'Мӯҳлати дигар',
+    returnWindowCustomPlaceholder: 'Рӯзҳо (1–365)',
+    returnWindowExpiredBanner: (limitDays, elapsedDays) =>
+      `Мӯҳлати бозгашт (${limitDays} рӯз) гузашт — фурӯш ${elapsedDays} рӯз пеш буд`,
+    returnWindowOwnerOverrideBtn: 'Бо вуҷуди ин баргардонидан',
+    returnWindowSellerPinBtn: 'Тасдиқ бо PIN-и соҳибкор',
+    returnWindowUnlockedBadge: 'Бо PIN-и соҳибкор тасдиқ шуд',
+
+    authLoginTitle: 'Воридшавӣ',
+    authRegisterTitle: 'Бақайдгирӣ',
+    authForgotTitle: 'Барқароркунии рамз',
+    authResetTitle: 'Рамзи нав',
+    authEmailLabel: 'Email',
+    authEmailPlaceholder: 'shop@example.com',
+    authPasswordLabel: 'Рамз',
+    authPasswordPlaceholder: 'Ҳадди ақал 6 аломат',
+    authNewPasswordLabel: 'Рамзи нав',
+    authOwnerNameLabel: 'Номи соҳибкор',
+    authOwnerNamePlaceholder: 'Масалан: Фарҳод',
+    authShopNameLabel: 'Номи мағоза',
+    authShopNamePlaceholder: 'Масалан: Мағозаи Баракат',
+    authCityLabel: 'Шаҳр (ихтиёрӣ)',
+    authCityPlaceholder: 'Душанбе',
+    authPhoneLabel: 'Телефон (ихтиёрӣ)',
+    authPhonePlaceholder: '+992 90 000-00-00',
+    authLoginBtn: 'Ворид шудан',
+    authRegisterBtn: 'Эҷоди мағоза (14 рӯз Pro ройгон)',
+    authForgotBtn: 'Фиристодани пайванд',
+    authResetBtn: 'Нигоҳ доштани рамзи нав',
+    authForgotLink: 'Рамзро фаромӯш кардед?',
+    authNoAccount: 'Ҳисоб надоред?',
+    authGoRegister: 'Бақайдгирӣ',
+    authHaveAccount: 'Аллакай ҳисоб доред?',
+    authGoLogin: 'Воридшавӣ',
+    authBackToLogin: 'Бозгашт ба воридшавӣ',
+    authTryDemoBtn: 'Санҷиши демо бе бақайдгирӣ',
+    authForgotSent: 'Пайванди барқароркунии рамз ба email фиристода шуд',
+    authRegisterConfirmEmail: 'Ҳисоб сохта шуд! Почтаи электронии худро тасдиқ кунед',
+    authResetSuccess: 'Рамз нав шуд! Шумо ворид шудед',
+    authPasswordTooShort: 'Рамз бояд на кам аз 6 аломат бошад',
+    authInvalidEmail: 'Email-и дурустро ворид кунед',
+    authDemoNotice: 'Дар реҷаи демо авторизатсияи абрӣ хомӯш аст — тугмаи деморо истифода баред',
+    profileLogoutBtn: 'Баромадан аз ҳисоб',
+    profileLogoutDemoBtn: 'Баромадан аз реҷаи демо',
+    profileLogoutConfirmTitle: 'Баромадан аз ҳисоб?',
+    profileLogoutConfirmBody: 'Шумо ба саҳифаи воридшавӣ бармегардед. Танзимоти забон ва мавзӯъ нигоҳ дошта мешаванд.',
+    profileLogoutPendingWarning: (count) =>
+      `Шумо ${count} сабти ҳамоҳангнашуда доред. Аввал ҳамоҳанг созед, вагарна онҳо гум мешаванд.`,
+    profileLogoutSyncFirstBtn: 'Ҳамоҳангсозӣ ҳозир',
+    profileLogoutActionBtn: 'Баромадан',
+
+    planFreeName: 'Старт',
+    planTrialName: 'Pro (озмоишӣ)',
+    planProName: 'Бизнес Pro',
+    planBadgeFree: 'Старт (ройгон)',
+    planBadgeTrial: (daysLeft) => `Озмоишии Pro • ${daysLeft} рӯз монд`,
+    planBadgePro: (expiresLabel) =>
+      expiresLabel ? `Бизнес Pro • то ${expiresLabel}` : 'Бизнес Pro',
+    planSectionTitle: 'Тарофа ва лимитҳо',
+    planOpenBtn: 'Тарофаҳо ва Pro',
+    planProgressProducts: 'Молҳо дар анбор',
+    planProgressCustomers: 'Мизоҷон',
+    planProgressVoiceToday: 'Овоз имрӯз',
+    planProgressVoiceMonth: 'Овоз ин моҳ',
+    planUnlimited: 'Бемаҳдуд',
+    planDemoSwitchLabel: 'Демо-тарофа',
+    subscriptionTitle: 'Тарофаҳои Дафтарча',
+    subscriptionSubtitle: 'Мағозаи худро бе маҳдудият идора кунед',
+    subscriptionPeriodMonth: 'Моҳ — 39 с.',
+    subscriptionPeriodYear: 'Сол — 320 с.',
+    subscriptionSaveBadge: (pct) => `−${pct}%`,
+    subscriptionConnectBtn: 'Пайваст кардани Pro',
+    subscriptionPaymentTitle: 'Пардохт ва фаъолсозии Pro',
+    subscriptionPaymentHint:
+      'Маблағро ба яке аз ҳамёнҳо интиқол диҳед ва чекро ба Telegram ё WhatsApp фиристед — мо дар давоми 15 дақиқа фаъол мекунем.',
+    subscriptionSendTelegram: 'Фиристодани чек ба Telegram',
+    subscriptionSendWhatsApp: 'Фиристодани чек ба WhatsApp',
+    subscriptionBackToPlans: '← Бозгашт ба тарофаҳо',
+    subscriptionCompareFeature: 'Имконият',
+    subscriptionRows: [
+      { feature: 'Амалиётҳои хазина ва қарз', free: 'Бемаҳдуд', pro: 'Бемаҳдуд' },
+      { feature: 'Мизоҷон', free: 'то 30', pro: 'Бемаҳдуд' },
+      { feature: 'Молҳо дар анбор', free: 'то 50', pro: 'то 500' },
+      { feature: 'Таъминкунандагон', free: 'то 3', pro: 'Бемаҳдуд' },
+      { feature: 'Вуруди овозӣ (ИИ)', free: '10 / рӯз', pro: '500 / моҳ' },
+      { feature: 'Реҷаи Фурӯшанда (PIN)', free: '—', pro: 'Пурра' },
+      { feature: 'Ҳисобот (30р / 6м / маржа)', free: '7 рӯз', pro: 'Пурра' },
+      { feature: 'Экспорт CSV ва чеки тоза', free: '—', pro: 'Ҳа' },
+    ],
+    paywallReasons: {
+      customers_limit: 'Лимити тарофаи Старт (30 мизоҷ) пур шуд. Бо Pro мизоҷон бемаҳдуд мешаванд.',
+      products_limit: 'Лимити анбор дар тарофаи Старт (50 мол) пур шуд. Бо Pro то 500 мол илова кунед.',
+      suppliers_limit: 'Лимити таъминкунандагон (3) пур шуд. Бо Pro бемаҳдуд аст.',
+      voice_limit: 'Лимити рӯзонаи вуруди овозӣ (10/рӯз) тамом шуд. Бо Pro то 500 дархост дар моҳ.',
+      seller_mode: 'Реҷаи Фурӯшанда бо PIN ва пинҳонкунии нархҳо дар Бизнес Pro дастрас аст.',
+      reports_full: 'Ҳисоботи 30 рӯз, 6 моҳ, маржаи холис ва таҳлили бозгашт дар Бизнес Pro дастрас аст.',
+      csv_export: 'Экспорти база ба CSV дар тарофаи Бизнес Pro дастрас аст.',
+      general: 'Имкониятҳои пурраи мағозаро бо Бизнес Pro кушоед.',
+    },
+    receiptCreatedInDaftarcha: 'Дар Дафтарча сохта шудааст',
   },
   ru: {
     appSubtitleV8: 'Умная тетрадь магазина',
@@ -705,5 +906,110 @@ export const v8Translations: Record<Language, V8TranslationStrings> = {
     returnsSummaryRestock: 'На склад',
     returnsSummaryDefect: 'Брак',
     returnsSummaryTotal: 'Сумма',
+
+    returnWindowTitle: 'Срок возврата товара',
+    returnWindowHint: 'После истечения срока продавец не сможет оформить возврат без PIN владельца',
+    returnWindowDaysChip: (days) => `${days} дн.`,
+    returnWindowUnlimited: 'Без ограничений',
+    returnWindowCustom: 'Свой срок',
+    returnWindowCustomPlaceholder: 'Дней (1–365)',
+    returnWindowExpiredBanner: (limitDays, elapsedDays) =>
+      `Срок возврата (${limitDays} дн.) истёк — продажа была ${elapsedDays} дн. назад`,
+    returnWindowOwnerOverrideBtn: 'Всё равно оформить возврат',
+    returnWindowSellerPinBtn: 'Подтвердить PIN владельца',
+    returnWindowUnlockedBadge: 'Разрешено по PIN владельца',
+
+    authLoginTitle: 'Вход',
+    authRegisterTitle: 'Регистрация',
+    authForgotTitle: 'Восстановление пароля',
+    authResetTitle: 'Новый пароль',
+    authEmailLabel: 'Email',
+    authEmailPlaceholder: 'shop@example.com',
+    authPasswordLabel: 'Пароль',
+    authPasswordPlaceholder: 'Минимум 6 символов',
+    authNewPasswordLabel: 'Новый пароль',
+    authOwnerNameLabel: 'Имя владельца',
+    authOwnerNamePlaceholder: 'Например: Фарход',
+    authShopNameLabel: 'Название магазина',
+    authShopNamePlaceholder: 'Например: Магазин Баракат',
+    authCityLabel: 'Город (необяз.)',
+    authCityPlaceholder: 'Душанбе',
+    authPhoneLabel: 'Телефон (необяз.)',
+    authPhonePlaceholder: '+992 90 000-00-00',
+    authLoginBtn: 'Войти',
+    authRegisterBtn: 'Создать магазин (14 дней Pro бесплатно)',
+    authForgotBtn: 'Отправить письмо',
+    authResetBtn: 'Сохранить новый пароль',
+    authForgotLink: 'Забыли пароль?',
+    authNoAccount: 'Нет аккаунта?',
+    authGoRegister: 'Зарегистрироваться',
+    authHaveAccount: 'Уже есть аккаунт?',
+    authGoLogin: 'Войти',
+    authBackToLogin: 'Вернуться ко входу',
+    authTryDemoBtn: 'Попробовать демо без регистрации',
+    authForgotSent: 'Письмо для сброса пароля отправлено на email',
+    authRegisterConfirmEmail: 'Аккаунт создан! Проверьте почту для подтверждения email',
+    authResetSuccess: 'Пароль обновлён! Вы вошли в аккаунт',
+    authPasswordTooShort: 'Пароль должен быть не короче 6 символов',
+    authInvalidEmail: 'Введите корректный email',
+    authDemoNotice: 'В демо-режиме облачная авторизация отключена — нажмите кнопку демо ниже',
+    profileLogoutBtn: 'Выйти из аккаунта',
+    profileLogoutDemoBtn: 'Выйти из демо-режима',
+    profileLogoutConfirmTitle: 'Выйти из аккаунта?',
+    profileLogoutConfirmBody: 'Вы перейдёте на экран входа. Тема оформления и язык сохранятся.',
+    profileLogoutPendingWarning: (count) =>
+      `У вас ${count} несинхронизированных записей. Сначала синхронизируйте данные, иначе они будут потеряны.`,
+    profileLogoutSyncFirstBtn: 'Синхронизировать сейчас',
+    profileLogoutActionBtn: 'Выйти',
+
+    planFreeName: 'Старт',
+    planTrialName: 'Пробный Pro',
+    planProName: 'Бизнес Pro',
+    planBadgeFree: 'Старт (бесплатно)',
+    planBadgeTrial: (daysLeft) => `Пробный Pro • осталось ${daysLeft} дн.`,
+    planBadgePro: (expiresLabel) =>
+      expiresLabel ? `Бизнес Pro • до ${expiresLabel}` : 'Бизнес Pro',
+    planSectionTitle: 'Мой план и лимиты',
+    planOpenBtn: 'Тарифы и Pro',
+    planProgressProducts: 'Товары на складе',
+    planProgressCustomers: 'Клиенты',
+    planProgressVoiceToday: 'Голос сегодня',
+    planProgressVoiceMonth: 'Голос за месяц',
+    planUnlimited: 'Безлимит',
+    planDemoSwitchLabel: 'Демо-тариф',
+    subscriptionTitle: 'Тарифы Дафтарча',
+    subscriptionSubtitle: 'Ведите магазин без ограничений',
+    subscriptionPeriodMonth: 'Месяц — 39 с.',
+    subscriptionPeriodYear: 'Год — 320 с.',
+    subscriptionSaveBadge: (pct) => `−${pct}%`,
+    subscriptionConnectBtn: 'Подключить Pro',
+    subscriptionPaymentTitle: 'Оплата и активация Pro',
+    subscriptionPaymentHint:
+      'Переведите сумму на любой удобный кошелёк и отправьте чек в Telegram или WhatsApp — активируем за 15 минут.',
+    subscriptionSendTelegram: 'Отправить чек в Telegram',
+    subscriptionSendWhatsApp: 'Отправить чек в WhatsApp',
+    subscriptionBackToPlans: '← Назад к тарифам',
+    subscriptionCompareFeature: 'Возможность',
+    subscriptionRows: [
+      { feature: 'Операции Кассы и Долгов', free: 'Безлимит', pro: 'Безлимит' },
+      { feature: 'Клиенты', free: 'до 30', pro: 'Безлимит' },
+      { feature: 'Товары на складе', free: 'до 50', pro: 'до 500' },
+      { feature: 'Поставщики', free: 'до 3', pro: 'Безлимит' },
+      { feature: 'Голосовой ввод (ИИ)', free: '10 / день', pro: '500 / мес' },
+      { feature: 'Режим Продавца (PIN)', free: '—', pro: 'Полный' },
+      { feature: 'Отчёты (30д / 6м / маржа)', free: '7 дней', pro: 'Полные' },
+      { feature: 'Экспорт CSV и чистый чек', free: '—', pro: 'Да' },
+    ],
+    paywallReasons: {
+      customers_limit: 'Достигнут лимит тарифа Старт (30 клиентов). В Бизнес Pro клиенты без ограничений.',
+      products_limit: 'Достигнут лимит склада на тарифе Старт (50 товаров). В Бизнес Pro — до 500 товаров.',
+      suppliers_limit: 'Достигнут лимит поставщиков (3). В Бизнес Pro поставщики без ограничений.',
+      voice_limit: 'Исчерпан дневной лимит голосового ввода (10/день). В Бизнес Pro — 500 запросов в месяц.',
+      seller_mode: 'Режим Продавца (PIN, скрытие сумм и закупочных цен) доступен в Бизнес Pro.',
+      reports_full: 'Периоды 30 дней и 6 мес, чистая маржа и аналитика возвратов доступны в Бизнес Pro.',
+      csv_export: 'Экспорт базы в CSV доступен на тарифе Бизнес Pro.',
+      general: 'Откройте все возможности магазина с тарифом Бизнес Pro.',
+    },
+    receiptCreatedInDaftarcha: 'Создано в Дафтарча',
   },
 };

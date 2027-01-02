@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type FormEvent } from 'react';
-import { Check, Minus, Package, Plus, Search, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Check, Lock, Minus, Package, Plus, Search, Trash2, X } from 'lucide-react';
 import { formatSomoni, translations } from '../i18n/translations';
 import type {
   CreateProductReturnInput,
@@ -19,6 +19,7 @@ import { ModalSheet } from './ModalSheet';
 export interface ProductReturnPrefill {
   sourceType: ReturnSourceType;
   sourceId?: string | null;
+  sourceCreatedAt?: string | null;
   customerId?: string | null;
   items?: LineItem[] | null;
 }
@@ -29,6 +30,9 @@ interface ProductReturnModalProps {
   products: Product[];
   customers: Customer[];
   prefill?: ProductReturnPrefill | null;
+  returnWindowDays?: number | null;
+  isSeller?: boolean;
+  onRequestUnlockOwner?: (reason?: string) => void;
   onSave: (input: CreateProductReturnInput) => Promise<void>;
   onClose: () => void;
 }
@@ -39,11 +43,27 @@ export function ProductReturnModal({
   products,
   customers,
   prefill,
+  returnWindowDays = 7,
+  isSeller = false,
+  onRequestUnlockOwner,
   onSave,
   onClose,
 }: ProductReturnModalProps) {
   const t = translations[language];
   const formId = useId();
+
+  const elapsedDays = useMemo(() => {
+    if (!prefill?.sourceCreatedAt) return null;
+    const ts = Date.parse(prefill.sourceCreatedAt);
+    if (!Number.isFinite(ts)) return null;
+    return Math.max(0, Math.floor((Date.now() - ts) / (24 * 60 * 60 * 1000)));
+  }, [prefill?.sourceCreatedAt]);
+
+  const isWindowExpired =
+    returnWindowDays !== null &&
+    returnWindowDays !== undefined &&
+    elapsedDays !== null &&
+    elapsedDays > returnWindowDays;
 
   const initialItems: ProductReturnItem[] = useMemo(() => {
     if (prefill?.items && prefill.items.length > 0) {
@@ -124,6 +144,13 @@ export function ProductReturnModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (selectedItems.length === 0 || totalAmount <= 0) return;
+    if (isWindowExpired && isSeller) {
+      haptics.warning();
+      onRequestUnlockOwner?.(
+        t.returnWindowExpiredBanner(returnWindowDays as number, elapsedDays as number),
+      );
+      return;
+    }
 
     setSaving(true);
     try {
@@ -157,22 +184,46 @@ export function ProductReturnModal({
       title={t.returnModalTitle}
       closeLabel={t.close}
       footer={
-        <button
-          type="submit"
-          form={formId}
-          disabled={saving || selectedItems.length === 0 || totalAmount <= 0}
-          className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--danger)] px-5 text-base font-bold text-white shadow-sm transition-all hover:bg-[var(--danger-hover)] active:scale-[0.98] disabled:opacity-45"
-        >
-          <Check className="h-5 w-5" aria-hidden="true" />
-          <span>
-            {saving
-              ? t.saving
-              : `${t.save}${totalAmount > 0 ? ` • ${formatSomoni(totalAmount, language)}` : ''}`}
-          </span>
-        </button>
+        isWindowExpired && isSeller ? (
+          <button
+            type="button"
+            onClick={() => {
+              haptics.warning();
+              onRequestUnlockOwner?.(
+                t.returnWindowExpiredBanner(returnWindowDays as number, elapsedDays as number),
+              );
+            }}
+            className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 px-5 text-base font-bold text-white shadow-sm transition-all hover:bg-amber-600 active:scale-[0.98]"
+          >
+            <Lock className="h-5 w-5" aria-hidden="true" />
+            <span>{t.returnWindowSellerPinBtn}</span>
+          </button>
+        ) : (
+          <button
+            type="submit"
+            form={formId}
+            disabled={saving || selectedItems.length === 0 || totalAmount <= 0}
+            className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--danger)] px-5 text-base font-bold text-white shadow-sm transition-all hover:bg-[var(--danger-hover)] active:scale-[0.98] disabled:opacity-45"
+          >
+            <Check className="h-5 w-5" aria-hidden="true" />
+            <span>
+              {saving
+                ? t.saving
+                : isWindowExpired
+                  ? `${t.returnWindowOwnerOverrideBtn}${totalAmount > 0 ? ` • ${formatSomoni(totalAmount, language)}` : ''}`
+                  : `${t.save}${totalAmount > 0 ? ` • ${formatSomoni(totalAmount, language)}` : ''}`}
+            </span>
+          </button>
+        )
       }
     >
       <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {isWindowExpired && returnWindowDays !== null && elapsedDays !== null && (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/40 bg-amber-500/12 p-3 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t.returnWindowExpiredBanner(returnWindowDays, elapsedDays)}</span>
+          </div>
+        )}
         {/* Searchable Warehouse Product Picker (replaces native <select>) */}
         {products.length > 0 && (
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)]/50 p-3 space-y-2.5">

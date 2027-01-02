@@ -858,6 +858,13 @@ function seedDemoData(shop: Shop): DemoDatabase {
     owner_name: shop.owner_name ?? 'Алишер Назаров',
     city: shop.city ?? 'Душанбе',
     inventory_enabled: shop.inventory_enabled ?? true,
+    return_window_days: shop.return_window_days === undefined ? 7 : shop.return_window_days,
+    plan: shop.plan ?? 'trial',
+    trial_ends_at:
+      shop.trial_ends_at ?? new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+    plan_expires_at: shop.plan_expires_at ?? null,
+    ai_voice_daily_count: shop.ai_voice_daily_count ?? 0,
+    ai_voice_monthly_count: shop.ai_voice_monthly_count ?? 0,
     max_products: shop.max_products ?? 500,
     seller_allow_returns: shop.seller_allow_returns ?? false,
   };
@@ -1855,6 +1862,19 @@ function normalizeLineItems(raw: unknown): LineItem[] | null {
 }
 
 function normalizeShopRow(row: Record<string, unknown>): Shop {
+  const rawPlan = row.plan;
+  const plan =
+    rawPlan === 'free' || rawPlan === 'trial' || rawPlan === 'pro' ? rawPlan : 'trial';
+  const rawReturnWindow = row.return_window_days;
+  const returnWindowDays =
+    rawReturnWindow === null
+      ? null
+      : typeof rawReturnWindow === 'number' && rawReturnWindow >= 1
+        ? Math.round(rawReturnWindow)
+        : rawReturnWindow === undefined
+          ? 7
+          : null;
+
   return {
     id: String(row.id),
     auth_user_id: row.auth_user_id ? String(row.auth_user_id) : null,
@@ -1869,10 +1889,18 @@ function normalizeShopRow(row: Record<string, unknown>): Shop {
     seller_edit_policy: normalizeSellerEditPolicy(row.seller_edit_policy),
     seller_strict_privacy: Boolean(row.seller_strict_privacy),
     seller_allow_returns: Boolean(row.seller_allow_returns),
+    return_window_days: returnWindowDays,
     inventory_enabled:
       typeof row.inventory_enabled === 'boolean' ? row.inventory_enabled : true,
     max_products:
       typeof row.max_products === 'number' && row.max_products > 0 ? row.max_products : 500,
+    plan,
+    trial_ends_at: row.trial_ends_at ? String(row.trial_ends_at) : null,
+    plan_expires_at: row.plan_expires_at ? String(row.plan_expires_at) : null,
+    ai_voice_daily_count: Number(row.ai_voice_daily_count ?? 0) || 0,
+    ai_voice_reset_date: row.ai_voice_reset_date ? String(row.ai_voice_reset_date).slice(0, 10) : null,
+    ai_voice_monthly_count: Number(row.ai_voice_monthly_count ?? 0) || 0,
+    ai_voice_month: row.ai_voice_month ? String(row.ai_voice_month) : null,
     payment_bank: isValidPaymentBank(row.payment_bank) ? row.payment_bank : null,
     payment_phone: row.payment_phone ? String(row.payment_phone) : null,
     payment_card: row.payment_card ? String(row.payment_card) : null,
@@ -2131,18 +2159,31 @@ export async function createShop(input: {
   name: string;
   language: Language;
   telegramId?: number | null;
+  owner_name?: string | null;
+  city?: string | null;
+  phone?: string | null;
 }): Promise<Shop> {
   const trimmedName = input.name.trim();
+  const trialEndsAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
   if (IS_DEMO_MODE) {
     const shop: Shop = {
       id: makeId(),
       telegram_id: input.telegramId ?? null,
       name: trimmedName,
+      owner_name: input.owner_name?.trim() || null,
+      city: input.city?.trim() || null,
+      phone: input.phone?.trim() || null,
       language: input.language,
       owner_pin_hash: null,
       privacy_mode_default: false,
       seller_edit_policy: 'own_15m',
       seller_strict_privacy: false,
+      return_window_days: 7,
+      plan: 'trial',
+      trial_ends_at: trialEndsAt,
+      plan_expires_at: null,
+      ai_voice_daily_count: 0,
+      ai_voice_monthly_count: 0,
       payment_bank: 'alif',
       payment_phone: '+992 90 100-20-30',
       payment_card: null,
@@ -2152,7 +2193,7 @@ export async function createShop(input: {
     };
     const seeded = seedDemoData(shop);
     writeDemoDb(seeded);
-    return { ...shop };
+    return { ...seeded.shop! };
   }
 
   if (!supabase) throw new Error('Supabase client is not initialized');
@@ -2164,7 +2205,13 @@ export async function createShop(input: {
       auth_user_id: userId,
       telegram_id: input.telegramId ?? null,
       name: trimmedName,
+      owner_name: input.owner_name?.trim() || null,
+      city: input.city?.trim() || null,
+      phone: input.phone?.trim() || null,
       language: input.language,
+      plan: 'trial',
+      trial_ends_at: trialEndsAt,
+      return_window_days: 7,
     })
     .select('*')
     .single();
@@ -2186,7 +2233,15 @@ export async function updateShop(
     seller_edit_policy?: SellerEditPolicy;
     seller_strict_privacy?: boolean;
     seller_allow_returns?: boolean;
+    return_window_days?: number | null;
     inventory_enabled?: boolean;
+    plan?: 'free' | 'trial' | 'pro';
+    trial_ends_at?: string | null;
+    plan_expires_at?: string | null;
+    ai_voice_daily_count?: number;
+    ai_voice_reset_date?: string | null;
+    ai_voice_monthly_count?: number;
+    ai_voice_month?: string | null;
     payment_bank?: PaymentBank | null;
     payment_phone?: string | null;
     payment_card?: string | null;
@@ -2213,9 +2268,25 @@ export async function updateShop(
   if (patch.seller_allow_returns !== undefined) {
     payload.seller_allow_returns = patch.seller_allow_returns;
   }
+  if (patch.return_window_days !== undefined) {
+    payload.return_window_days = patch.return_window_days;
+  }
   if (patch.inventory_enabled !== undefined) {
     payload.inventory_enabled = patch.inventory_enabled;
   }
+  if (patch.plan !== undefined) payload.plan = patch.plan;
+  if (patch.trial_ends_at !== undefined) payload.trial_ends_at = patch.trial_ends_at;
+  if (patch.plan_expires_at !== undefined) payload.plan_expires_at = patch.plan_expires_at;
+  if (patch.ai_voice_daily_count !== undefined) {
+    payload.ai_voice_daily_count = patch.ai_voice_daily_count;
+  }
+  if (patch.ai_voice_reset_date !== undefined) {
+    payload.ai_voice_reset_date = patch.ai_voice_reset_date;
+  }
+  if (patch.ai_voice_monthly_count !== undefined) {
+    payload.ai_voice_monthly_count = patch.ai_voice_monthly_count;
+  }
+  if (patch.ai_voice_month !== undefined) payload.ai_voice_month = patch.ai_voice_month;
   if (patch.payment_bank !== undefined) payload.payment_bank = patch.payment_bank;
   if (patch.payment_phone !== undefined) {
     payload.payment_phone = patch.payment_phone?.trim() || null;
@@ -2255,9 +2326,25 @@ export async function updateShop(
       ...(patch.seller_allow_returns !== undefined
         ? { seller_allow_returns: patch.seller_allow_returns }
         : {}),
+      ...(patch.return_window_days !== undefined
+        ? { return_window_days: patch.return_window_days }
+        : {}),
       ...(patch.inventory_enabled !== undefined
         ? { inventory_enabled: patch.inventory_enabled }
         : {}),
+      ...(patch.plan !== undefined ? { plan: patch.plan } : {}),
+      ...(patch.trial_ends_at !== undefined ? { trial_ends_at: patch.trial_ends_at } : {}),
+      ...(patch.plan_expires_at !== undefined ? { plan_expires_at: patch.plan_expires_at } : {}),
+      ...(patch.ai_voice_daily_count !== undefined
+        ? { ai_voice_daily_count: patch.ai_voice_daily_count }
+        : {}),
+      ...(patch.ai_voice_reset_date !== undefined
+        ? { ai_voice_reset_date: patch.ai_voice_reset_date }
+        : {}),
+      ...(patch.ai_voice_monthly_count !== undefined
+        ? { ai_voice_monthly_count: patch.ai_voice_monthly_count }
+        : {}),
+      ...(patch.ai_voice_month !== undefined ? { ai_voice_month: patch.ai_voice_month } : {}),
       ...(patch.payment_bank !== undefined ? { payment_bank: patch.payment_bank } : {}),
       ...(patch.payment_phone !== undefined
         ? { payment_phone: patch.payment_phone?.trim() || null }
@@ -2286,6 +2373,23 @@ export async function updateShop(
 
   if (error) throw error;
   return normalizeShopRow(data as Record<string, unknown>);
+}
+
+export async function incrementShopVoiceUsage(shop: Shop): Promise<Shop> {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const nextDaily =
+    shop.ai_voice_reset_date?.slice(0, 10) === today ? (shop.ai_voice_daily_count ?? 0) + 1 : 1;
+  const nextMonthly =
+    shop.ai_voice_month === month ? (shop.ai_voice_monthly_count ?? 0) + 1 : 1;
+
+  return updateShop(shop.id, {
+    ai_voice_daily_count: nextDaily,
+    ai_voice_reset_date: today,
+    ai_voice_monthly_count: nextMonthly,
+    ai_voice_month: month,
+  });
 }
 
 // ============================================================================
