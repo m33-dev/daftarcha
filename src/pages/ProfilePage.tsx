@@ -32,6 +32,7 @@ import { IS_DEMO_MODE } from '../lib/supabase';
 import { openExternalUrl } from '../lib/telegram';
 import type { Language, Shop, ShopProfileUpdate } from '../types';
 import { haptics } from '../utils/haptics';
+import { formatTajikPhoneDisplay } from '../utils/phone';
 import {
   checkVoiceQuota,
   getEffectivePlan,
@@ -298,9 +299,21 @@ export function ProfilePage({
                   {shop.owner_name}
                 </p>
               )}
-              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                {[shop.city, shop.phone].filter(Boolean).join(' • ') || t.appSubtitleV8}
-              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
+                {shop.city && <span>{shop.city}</span>}
+                {shop.city && shop.phone && <span>•</span>}
+                {shop.phone ? (
+                  <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-[var(--text)]">
+                    <span>{formatTajikPhoneDisplay(shop.phone)}</span>
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                      <MessageCircle className="h-2.5 w-2.5" aria-hidden="true" />
+                      {t.authWhatsappBadge}
+                    </span>
+                  </span>
+                ) : (
+                  !shop.city && <span>{t.appSubtitleV8}</span>
+                )}
+              </div>
             </div>
             {isOwner && (
               <button

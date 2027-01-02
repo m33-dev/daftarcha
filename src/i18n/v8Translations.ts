@@ -307,6 +307,26 @@ export interface V8TranslationStrings {
     string
   >;
   receiptCreatedInDaftarcha: string;
+
+  // v8.3 WhatsApp OTP Auth
+  authMethodWhatsapp: string;
+  authMethodEmail: string;
+  authWhatsappPhoneLabel: string;
+  authWhatsappPhonePlaceholder: string;
+  authGetWhatsappCodeBtn: string;
+  authConfirmAndCreateBtn: string;
+  authOtpSentHint: (formattedPhone: string) => string;
+  authOtpResendTimer: (sec: number) => string;
+  authOtpResendBtn: string;
+  authChangePhoneBtn: string;
+  authDevCodeHint: (code: string) => string;
+  authInvalidPhone: string;
+  authErrorPhoneExists: string;
+  authErrorPhoneNotFound: string;
+  authErrorInvalidCode: string;
+  authErrorCodeExpired: string;
+  authErrorRateLimited: string;
+  authWhatsappBadge: string;
 }
 
 export const v8Translations: Record<Language, V8TranslationStrings> = {
@@ -660,6 +680,26 @@ export const v8Translations: Record<Language, V8TranslationStrings> = {
       general: 'Имкониятҳои пурраи мағозаро бо Бизнес Pro кушоед.',
     },
     receiptCreatedInDaftarcha: 'Дар Дафтарча сохта шудааст',
+
+    authMethodWhatsapp: 'WhatsApp',
+    authMethodEmail: 'Email',
+    authWhatsappPhoneLabel: 'Рақами WhatsApp',
+    authWhatsappPhonePlaceholder: '90 123-45-67',
+    authGetWhatsappCodeBtn: 'Гирифтани рамз дар WhatsApp',
+    authConfirmAndCreateBtn: 'Тасдиқ ва эҷоди мағоза',
+    authOtpSentHint: (formattedPhone) =>
+      `Мо рамзи 6-рақамаро ба WhatsApp-и рақами ${formattedPhone} фиристодем`,
+    authOtpResendTimer: (sec) => `Фиристодани дубора баъд аз ${sec} сон.`,
+    authOtpResendBtn: 'Фиристодани дубораи рамз',
+    authChangePhoneBtn: 'Тағйир додани рақам',
+    authDevCodeHint: (code) => `Рамзи санҷишӣ (DEV): ${code} — барои пур кардан пахш кунед`,
+    authInvalidPhone: 'Рақами дурусти Тоҷикистонро ворид кунед (+992 XX XXX-XX-XX)',
+    authErrorPhoneExists: 'Ин рақам аллакай сабт шудааст — кӯшиш кунед ворид шавед',
+    authErrorPhoneNotFound: 'Ҳисоб бо ин рақам ёфт нашуд',
+    authErrorInvalidCode: 'Рамзи WhatsApp нодуруст аст',
+    authErrorCodeExpired: 'Мӯҳлати рамз гузашт — рамзи нав дархост кунед',
+    authErrorRateLimited: 'Пеш аз фиристодани дубора 1 дақиқа интизор шавед',
+    authWhatsappBadge: 'WhatsApp',
   },
   ru: {
     appSubtitleV8: 'Умная тетрадь магазина',
@@ -1011,5 +1051,25 @@ export const v8Translations: Record<Language, V8TranslationStrings> = {
       general: 'Откройте все возможности магазина с тарифом Бизнес Pro.',
     },
     receiptCreatedInDaftarcha: 'Создано в Дафтарча',
+
+    authMethodWhatsapp: 'WhatsApp',
+    authMethodEmail: 'Email',
+    authWhatsappPhoneLabel: 'Номер WhatsApp',
+    authWhatsappPhonePlaceholder: '90 123-45-67',
+    authGetWhatsappCodeBtn: 'Получить код в WhatsApp',
+    authConfirmAndCreateBtn: 'Подтвердить и создать магазин',
+    authOtpSentHint: (formattedPhone) =>
+      `Мы отправили 6-значный код в WhatsApp на номер ${formattedPhone}`,
+    authOtpResendTimer: (sec) => `Отправить повторно через ${sec} сек`,
+    authOtpResendBtn: 'Отправить код повторно',
+    authChangePhoneBtn: 'Изменить номер',
+    authDevCodeHint: (code) => `Тестовый код (DEV): ${code} — нажмите для автоподстановки`,
+    authInvalidPhone: 'Введите корректный номер Таджикистана (+992 XX XXX-XX-XX)',
+    authErrorPhoneExists: 'Этот номер уже зарегистрирован — попробуйте войти',
+    authErrorPhoneNotFound: 'Аккаунт с этим номером не найден',
+    authErrorInvalidCode: 'Неверный код из WhatsApp',
+    authErrorCodeExpired: 'Срок действия кода истёк — запросите новый код',
+    authErrorRateLimited: 'Подождите минуту перед повторной отправкой',
+    authWhatsappBadge: 'WhatsApp',
   },
 };
